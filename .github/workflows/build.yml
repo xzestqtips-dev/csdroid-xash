@@ -1,0 +1,25 @@
+name: build
+on: { workflow_dispatch: {}, push: { branches: [main] } }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: kit }
+      - name: Clone upstream
+        run: |
+          git clone --depth 1 https://github.com/FWGS/xash3d-fwgs
+          git -C xash3d-fwgs submodule update --init --depth 1 --recursive || \
+            git -C xash3d-fwgs submodule update --init --depth 1 --recursive
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/FWGS/cs16-client
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: SDK bits
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "cmake;3.22.1" "ndk;29.0.14206865" >/dev/null
+      - name: Patch
+        run: cp -r kit/overlay . && cp kit/patch.sh . && bash patch.sh
+      - name: Build
+        working-directory: xash3d-fwgs/android
+        run: ./gradlew assembleRelease --no-daemon -Pandroid.injected.signing.store.file=$PWD/debug.keystore -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android
+      - uses: actions/upload-artifact@v4
+        with: { name: csdroid-apk, path: xash3d-fwgs/android/app/build/outputs/apk/release/*.apk }

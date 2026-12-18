@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Run from the directory that holds xash3d-fwgs/ and cs16-client/
+set -euo pipefail
+E=xash3d-fwgs/android
+C=cs16-client
+A=$E/app/src/main
+
+# 1. client/server/menu libs as a library module
+mkdir -p $E/cs16lib
+cp overlay/cs16lib/build.gradle.kts $E/cs16lib/
+grep -q cs16lib $E/settings.gradle.kts || echo 'include(":cs16lib")' >> $E/settings.gradle.kts
+grep -q 'project(":cs16lib")' $E/app/build.gradle.kts || \
+  sed -i 's|^dependencies {|dependencies {\n\timplementation(project(":cs16lib"))|' $E/app/build.gradle.kts
+
+# 2. loader activity + empty game-data folders
+cp overlay/java/AssetLoaderActivity.java $A/java/su/xash/engine/
+mkdir -p $A/assets/valve $A/assets/cstrike
+touch $A/assets/valve/.keep $A/assets/cstrike/.keep
+
+# 3. cs16 extras (touch UI, gfx, sounds) into assets, same as upstream CMake does
+cp -r $C/3rdparty/cs16client-extras/* $A/assets/
+
+# 4. loader becomes the launcher; original MainActivity loses its LAUNCHER filter
+python3 - <<PY
+import re
+p="$A/AndroidManifest.xml"
+s=open(p).read()
+if 'AssetLoaderActivity' not in s:
+    s=re.sub(r'(<activity\s+android:name="\.MainActivity"[^>]*>)\s*<intent-filter>.*?</intent-filter>', r'\1', s, count=1, flags=re.S)
+    act='''<activity android:name=".AssetLoaderActivity" android:exported="true"
+\t\tandroid:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+\t\tandroid:screenOrientation="sensorLandscape">
+\t\t<intent-filter><action android:name="android.intent.action.MAIN"/>
+\t\t<category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+\t\t'''
+    s=s.replace('<provider',act+'<provider',1)
+    open(p,'w').write(s)
+PY
+grep -c LAUNCHER $A/AndroidManifest.xml
