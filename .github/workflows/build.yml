@@ -11,6 +11,7 @@ jobs:
           git clone --depth 1 https://github.com/FWGS/xash3d-fwgs
           git -C xash3d-fwgs submodule update --init --depth 1 --recursive || \
             git -C xash3d-fwgs submodule update --init --depth 1 --recursive
+          git -C xash3d-fwgs submodule update --init --checkout --depth 1 3rdparty/nanogl 3rdparty/gl4es/gl4es
           git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/FWGS/cs16-client
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
