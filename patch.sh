@@ -47,3 +47,18 @@ if 'AssetLoaderActivity' not in s:
     open(p,'w').write(s)
 PY
 grep -c LAUNCHER $A/AndroidManifest.xml
+
+# 5. custom resolution: apply the size chosen in the loader to the SDL surface
+python3 - <<PY
+p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
+s=open(p).read()
+if "fixedw" not in s:
+    a="super.onCreate(savedInstanceState);"
+    b=a+"""
+\t\tint fw = getIntent().getIntExtra("fixedw", 0), fh = getIntent().getIntExtra("fixedh", 0);
+\t\tif (fw > 0 && fh > 0 && mSurface != null) mSurface.getHolder().setFixedSize(fw, fh);
+"""
+    assert a in s
+    open(p,"w").write(s.replace(a,b,1))
+PY
+grep -c fixedw $E/app/src/main/java/su/xash/engine/XashActivity.java

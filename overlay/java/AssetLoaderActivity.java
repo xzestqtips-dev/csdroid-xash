@@ -2,13 +2,18 @@ package su.xash.engine;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -42,6 +47,7 @@ public class AssetLoaderActivity extends Activity {
 	private final Handler ui = new Handler(Looper.getMainLooper());
 	private TextView status;
 	private ProgressBar bar;
+	private LinearLayout root;
 
 	@Override
 	protected void onCreate(Bundle b) {
@@ -51,6 +57,7 @@ public class AssetLoaderActivity extends Activity {
 		l.setGravity(Gravity.CENTER);
 		l.setPadding(48, 48, 48, 48);
 		l.setBackgroundColor(Color.rgb(40, 44, 30));
+		root = l;
 		status = new TextView(this);
 		status.setTextColor(Color.rgb(220, 200, 120));
 		status.setTextSize(16);
@@ -106,20 +113,100 @@ public class AssetLoaderActivity extends Activity {
 					return;
 				}
 			}
-			ui.post(() -> launch(base));
+			ui.post(() -> showForm(base));
 		} catch (Throwable t) {
 			ui.post(() -> status.setText("Load failed:\n" + t));
 		}
 	}
 
-	private void launch(File base) {
-		startActivity(new Intent(this, XashActivity.class)
+	private void launch(File base, int fw, int fh) {
+		Intent i = new Intent(this, XashActivity.class)
 			.putExtra("gamedir", "cstrike")
 			.putExtra("basedir", base.getAbsolutePath())
 			.putExtra("gamelibdir", getApplicationInfo().nativeLibraryDir)
 			.putExtra("argv", ARGS)
-			.putExtra("package", getPackageName()));
+			.putExtra("package", getPackageName());
+		if (fw > 0 && fh > 0) i.putExtra("fixedw", fw).putExtra("fixedh", fh);
+		startActivity(i);
 		finish();
+	}
+
+	/** Custom resolution: the game surface is rendered at WxH and scaled to the screen. */
+	private void showForm(File base) {
+		SharedPreferences sp = getSharedPreferences("csdroid", MODE_PRIVATE);
+		DisplayMetrics dm = new DisplayMetrics();
+		getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+		int nw = Math.max(dm.widthPixels, dm.heightPixels);
+		int nh = Math.min(dm.widthPixels, dm.heightPixels);
+		// default: classic 4:3 at screen height, stretched to fill the screen
+		int dw = (nh * 4 / 3) & ~1;
+		int dh = nh;
+
+		root.removeAllViews();
+		TextView title = new TextView(this);
+		title.setTextColor(Color.rgb(220, 200, 120));
+		title.setTextSize(18);
+		title.setGravity(Gravity.CENTER);
+		title.setText("Resolution (stretched to fill the screen)\n4:3 = " + dw + "x" + dh + ", empty = native " + nw + "x" + nh);
+		root.addView(title);
+
+		LinearLayout row = new LinearLayout(this);
+		row.setOrientation(LinearLayout.HORIZONTAL);
+		row.setGravity(Gravity.CENTER);
+		row.setPadding(0, 32, 0, 32);
+		EditText w = field(sp.getInt("fw", dw), "" + nw);
+		EditText h = field(sp.getInt("fh", dh), "" + nh);
+		TextView x = new TextView(this);
+		x.setText("  x  ");
+		x.setTextColor(Color.rgb(220, 200, 120));
+		x.setTextSize(20);
+		row.addView(w);
+		row.addView(x);
+		row.addView(h);
+		root.addView(row);
+
+		LinearLayout btns = new LinearLayout(this);
+		btns.setOrientation(LinearLayout.HORIZONTAL);
+		btns.setGravity(Gravity.CENTER);
+		Button reset = new Button(this);
+		reset.setText("Native");
+		reset.setOnClickListener(v -> { w.setText(""); h.setText(""); });
+		Button r43 = new Button(this);
+		r43.setText("4:3");
+		r43.setOnClickListener(v -> { w.setText(String.valueOf(dw)); h.setText(String.valueOf(dh)); });
+		Button play = new Button(this);
+		play.setText("Play");
+		play.setOnClickListener(v -> {
+			int fw = parse(w), fh = parse(h);
+			if (fw <= 0 || fh <= 0) { fw = 0; fh = 0; }
+			sp.edit().putInt("fw", fw).putInt("fh", fh).apply();
+			launch(base, fw, fh);
+		});
+		btns.addView(reset);
+		btns.addView(r43);
+		btns.addView(play);
+		root.addView(btns);
+	}
+
+	private EditText field(int value, String hint) {
+		EditText e = new EditText(this);
+		e.setInputType(InputType.TYPE_CLASS_NUMBER);
+		e.setEms(5);
+		e.setGravity(Gravity.CENTER);
+		e.setTextColor(Color.WHITE);
+		e.setHintTextColor(Color.GRAY);
+		e.setHint(hint);
+		e.setSingleLine(true);
+		if (value > 0) e.setText(String.valueOf(value));
+		return e;
+	}
+
+	// 0 if empty/invalid, otherwise clamped to a sane range
+	private static int parse(EditText e) {
+		try {
+			int v = Integer.parseInt(e.getText().toString().trim());
+			return Math.max(160, Math.min(v, 8192));
+		} catch (Exception ex) { return 0; }
 	}
 
 	private void setBar(int v, int max, String s) {

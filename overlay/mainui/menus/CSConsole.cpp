@@ -19,6 +19,7 @@ scrolls, the title bar can be dragged.
 #include "Field.h"
 #include "keydefs.h"
 #include "BaseMenu.h"
+#include "Utils.h"
 
 #define CON_TAIL_BYTES   (24 * 1024)
 #define CON_MAX_LINES    300
@@ -35,6 +36,7 @@ public:
 	}
 
 	void Show() override;
+	void Hide() override;
 	void Draw() override;
 	bool KeyDown( int key ) override;
 
@@ -181,6 +183,14 @@ void CMenuCSConsole::Show()
 	SetCursorToItem( input );
 }
 
+void CMenuCSConsole::Hide()
+{
+	// closing a window does not send QM_LOSTFOCUS to its field, so the
+	// system keyboard / text mode would stay on and hide the touch buttons
+	UI_EnableTextInput( false );
+	CMenuBaseWindow::Hide();
+}
+
 void CMenuCSConsole::_Init()
 {
 	bAllowDrag = true;
@@ -245,7 +255,19 @@ bool CMenuCSConsole::KeyDown( int key )
 		return true;
 	}
 
-	return CMenuBaseWindow::KeyDown( key );
+	const bool handled = CMenuBaseWindow::KeyDown( key );
+
+	// tapping the field must always bring up the keyboard
+	if( UI::Key::IsLeftMouse( key ) && ItemAtCursor() == &input )
+	{
+		const Point p = input.GetRenderPosition();
+		const Size sz = input.GetRenderSize();
+
+		EngFuncs::SetTextInputRect( p.x, p.y, sz.w, sz.h );
+		UI_EnableTextInput( true );
+	}
+
+	return handled;
 }
 
 void CMenuCSConsole::Draw()
