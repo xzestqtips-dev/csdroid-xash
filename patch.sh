@@ -18,6 +18,11 @@ mkdir -p $A/assets/valve $A/assets/cstrike
 touch $A/assets/valve/.keep $A/assets/cstrike/.keep
 
 # 3. cs16 extras (touch UI, gfx, sounds) into assets, same as upstream CMake does
+# upstream also registers 3rdparty/extras/xash-extras as an asset dir, which
+# collides with these files ("Duplicate resources"). Merge both into app assets.
+sed -i '/3rdparty\/extras\/xash-extras/d' $E/app/build.gradle.kts
+cp -r xash3d-fwgs/3rdparty/extras/xash-extras/. $A/assets/
+rm -rf $A/assets/.git
 cp -r $C/3rdparty/cs16client-extras/* $A/assets/
 
 # 4. loader becomes the launcher; original MainActivity loses its LAUNCHER filter
