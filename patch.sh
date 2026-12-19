@@ -25,6 +25,11 @@ cp -r xash3d-fwgs/3rdparty/extras/xash-extras/. $A/assets/
 rm -rf $A/assets/.git
 cp -r $C/3rdparty/cs16client-extras/* $A/assets/
 
+# 3b. CS 1.6 style menu: text buttons, console window, GameMenu.res, options, colors
+M=$C/3rdparty/mainui_cpp
+cp overlay/mainui/menus/*.cpp $M/menus/
+python3 overlay/mainui/patch_mainui.py $M
+
 # 4. loader becomes the launcher; original MainActivity loses its LAUNCHER filter
 python3 - <<PY
 import re
