@@ -25,11 +25,6 @@ cp -r xash3d-fwgs/3rdparty/extras/xash-extras/. $A/assets/
 rm -rf $A/assets/.git
 cp -r $C/3rdparty/cs16client-extras/* $A/assets/
 
-# 3b. CS 1.6 style menu: text buttons, console window, GameMenu.res, options, colors
-M=$C/3rdparty/mainui_cpp
-cp overlay/mainui/menus/*.cpp $M/menus/
-python3 overlay/mainui/patch_mainui.py $M
-
 # 4. loader becomes the launcher; original MainActivity loses its LAUNCHER filter
 python3 - <<PY
 import re
@@ -124,3 +119,16 @@ assert old in s
 open(p,"w").write(s.replace(old,new,1))
 PY
 grep -c MATCH_PARENT $E/app/src/main/java/su/xash/engine/XashActivity.java
+
+# 8. own identity: new package id + app name + CS 1.6 icon, so it installs
+# next to (and never conflicts with) the official Xash3D FWGS app.
+# namespace stays su.xash.engine so the Java/Kotlin classes are untouched.
+APP_ID="com.counterstrike.android"
+APP_NAME="CS-Droid"
+sed -i "s|applicationId = \"su.xash.engine\"|applicationId = \"$APP_ID\"|" $E/app/build.gradle.kts
+sed -i "s|<string name=\"app_name\" translatable=\"false\">[^<]*</string>|<string name=\"app_name\" translatable=\"false\">$APP_NAME</string>|" $A/res/values/strings.xml
+rm -rf $A/res/mipmap-anydpi-v26 $A/res/mipmap-*/ic_launcher_foreground.png $A/res/mipmap-*/ic_launcher_round.png
+sed -i 's| android:roundIcon="[^"]*"||' $A/AndroidManifest.xml
+cp -r overlay/res/. $A/res/
+grep -c "$APP_ID" $E/app/build.gradle.kts
+grep -c "$APP_NAME" $A/res/values/strings.xml

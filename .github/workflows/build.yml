@@ -22,5 +22,9 @@ jobs:
       - name: Build
         working-directory: xash3d-fwgs/android
         run: ./gradlew assembleRelease --no-daemon -Pandroid.injected.signing.store.file=$PWD/debug.keystore -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android
+      - name: Rename APK
+        run: |
+          cd xash3d-fwgs/android/app/build/outputs/apk/release
+          f=$(ls *.apk | head -1); mv "$f" CS-Droid.apk
       - uses: actions/upload-artifact@v4
-        with: { name: csdroid-apk, path: xash3d-fwgs/android/app/build/outputs/apk/release/*.apk }
+        with: { name: CS-Droid, path: xash3d-fwgs/android/app/build/outputs/apk/release/CS-Droid.apk }
