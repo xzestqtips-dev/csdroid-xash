@@ -176,44 +176,46 @@ PY
 grep -c "Host_WriteConfig" xash3d-fwgs/engine/platform/sdl2/host_sdl2.c
 
 # 12. touch accuracy with a stretched surface.
-# Previously we rescaled MotionEvents so SDL's own "x / mWidth" came out right.
-# That depends on SDL's mWidth/mHeight (buffer size from surfaceChanged) staying
-# in sync with the surface frame, which is fragile (rotation, cutout/insets,
-# surface re-creation, resolution change). Instead we feed SDL's native touch
-# entry point directly with coordinates normalised by the VIEW size. A finger at
-# 50% of the screen is always 0.5, whatever buffer size the game renders at, so
-# the touch layout (button positions/sizes) is untouched and hit-testing matches
-# exactly what is drawn. Mouse/DeX/pen events still go through SDL as before.
+# The surface is a fixed-size buffer (e.g. 800x600) stretched over the screen, and
+# SDL normalises touches by that BUFFER size, so taps land in the wrong place.
+# We feed SDL's native touch entry point coordinates normalised by the VIEW size
+# instead: a finger at 50% of the screen is always 0.5, whatever buffer size the
+# game renders at. Mouse/DeX/pen events still go through SDL as before.
+# IMPORTANT: SDLSurface.handleResume() calls setOnTouchListener(this) on every
+# resume/focus change, which silently REPLACED an externally set listener and
+# brought SDL's buffer-size maths back. So we subclass the surface and override
+# onTouch (createSDLSurface hook) rather than installing a listener.
 python3 - <<PY
 p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
 s=open(p).read()
-if "csdFixTouch" not in s:
-    a="SoftKeyboardPan.assistActivity(this);"
-    assert a in s
-    s=s.replace(a,a+"\n\t\tif (mSurface != null) csdFixTouch();",1)
-    m="""\t// CS-Droid: normalise touches by the on-screen view size, independent of SDL's buffer-size bookkeeping
-\tprivate void csdFixTouch() {
-\t\tmSurface.setOnTouchListener((v, e) -> {
-\t\t\tint src = e.getSource();
-\t\t\tfloat vw = v.getWidth(), vh = v.getHeight();
-\t\t\tif (vw <= 0 || vh <= 0 || (src & android.view.InputDevice.SOURCE_MOUSE) == android.view.InputDevice.SOURCE_MOUSE\\
-\t\t\t\t|| (src & android.view.InputDevice.SOURCE_TOUCHSCREEN) != android.view.InputDevice.SOURCE_TOUCHSCREEN)\\
-\t\t\t\treturn mSurface.onTouch(v, e);
-\t\t\tint dev = e.getDeviceId();
-\t\t\tif (dev < 0) dev -= 1;
-\t\t\tint action = e.getActionMasked();
-\t\t\tif (action == android.view.MotionEvent.ACTION_MOVE || action == android.view.MotionEvent.ACTION_CANCEL) {
-\t\t\t\tint a = action == android.view.MotionEvent.ACTION_CANCEL ? android.view.MotionEvent.ACTION_UP : action;
-\t\t\t\tfor (int i = 0; i < e.getPointerCount(); i++)
-\t\t\t\t\tcsdSendTouch(dev, e.getPointerId(i), a, e.getX(i) / vw, e.getY(i) / vh, e.getPressure(i));
-\t\t\t} else if (action == android.view.MotionEvent.ACTION_DOWN || action == android.view.MotionEvent.ACTION_UP) {
-\t\t\t\tcsdSendTouch(dev, e.getPointerId(0), action, e.getX(0) / vw, e.getY(0) / vh, e.getPressure(0));
-\t\t\t} else if (action == android.view.MotionEvent.ACTION_POINTER_DOWN || action == android.view.MotionEvent.ACTION_POINTER_UP) {
-\t\t\t\tint i = e.getActionIndex();
-\t\t\t\tcsdSendTouch(dev, e.getPointerId(i), action, e.getX(i) / vw, e.getY(i) / vh, e.getPressure(i));
+if "csdTouchSurface" not in s:
+    m="""\t// CS-Droid: csdTouchSurface - normalise touches by the on-screen view size, independent of SDL's buffer-size bookkeeping
+\t@Override
+\tprotected org.libsdl.app.SDLSurface createSDLSurface(android.content.Context ctx) {
+\t\treturn new org.libsdl.app.SDLSurface(ctx) {
+\t\t\t@Override
+\t\t\tpublic boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+\t\t\t\tint src = e.getSource();
+\t\t\t\tfloat vw = v.getWidth(), vh = v.getHeight();
+\t\t\t\tif (vw <= 0 || vh <= 0 || (src & android.view.InputDevice.SOURCE_MOUSE) == android.view.InputDevice.SOURCE_MOUSE
+\t\t\t\t\t|| (src & android.view.InputDevice.SOURCE_TOUCHSCREEN) != android.view.InputDevice.SOURCE_TOUCHSCREEN)
+\t\t\t\t\treturn super.onTouch(v, e);
+\t\t\t\tint dev = e.getDeviceId();
+\t\t\t\tif (dev < 0) dev -= 1;
+\t\t\t\tint action = e.getActionMasked();
+\t\t\t\tif (action == android.view.MotionEvent.ACTION_MOVE || action == android.view.MotionEvent.ACTION_CANCEL) {
+\t\t\t\t\tint a = action == android.view.MotionEvent.ACTION_CANCEL ? android.view.MotionEvent.ACTION_UP : action;
+\t\t\t\t\tfor (int i = 0; i < e.getPointerCount(); i++)
+\t\t\t\t\t\tcsdSendTouch(dev, e.getPointerId(i), a, e.getX(i) / vw, e.getY(i) / vh, e.getPressure(i));
+\t\t\t\t} else if (action == android.view.MotionEvent.ACTION_DOWN || action == android.view.MotionEvent.ACTION_UP) {
+\t\t\t\t\tcsdSendTouch(dev, e.getPointerId(0), action, e.getX(0) / vw, e.getY(0) / vh, e.getPressure(0));
+\t\t\t\t} else if (action == android.view.MotionEvent.ACTION_POINTER_DOWN || action == android.view.MotionEvent.ACTION_POINTER_UP) {
+\t\t\t\t\tint i = e.getActionIndex();
+\t\t\t\t\tcsdSendTouch(dev, e.getPointerId(i), action, e.getX(i) / vw, e.getY(i) / vh, e.getPressure(i));
+\t\t\t\t}
+\t\t\t\treturn true;
 \t\t\t}
-\t\t\treturn true;
-\t\t});
+\t\t};
 \t}
 
 \tprivate static void csdSendTouch(int dev, int finger, int action, float x, float y, float p) {
@@ -226,7 +228,7 @@ if "csdFixTouch" not in s:
     s=s.replace(k,m+k,1)
     open(p,"w").write(s)
 PY
-grep -c csdFixTouch $E/app/src/main/java/su/xash/engine/XashActivity.java
+grep -c csdTouchSurface $E/app/src/main/java/su/xash/engine/XashActivity.java
 
 # 13. native-sized touch buttons when a custom resolution is chosen.
 # With a fixed (e.g. 4:3) buffer stretched to the screen, button *fractions* already
