@@ -42,7 +42,7 @@ public class AssetLoaderActivity extends Activity {
 	private static final String[] ROOTS = { "valve", "cstrike" };
 	// Never overwritten once they exist (player settings).
 	private static final Set<String> KEEP = new HashSet<>(Arrays.asList(
-		"config.cfg", "userconfig.cfg", "opengl.cfg", "video.cfg", "listenserver.cfg"));
+		"config.cfg", "userconfig.cfg", "opengl.cfg", "video.cfg", "listenserver.cfg", "touch.cfg", "autoexec.cfg"));
 
 	private final Handler ui = new Handler(Looper.getMainLooper());
 	private TextView status;
@@ -70,6 +70,11 @@ public class AssetLoaderActivity extends Activity {
 	}
 
 	private File baseDir() {
+		// Android/media/<package>/ is reachable from any file manager (Android/data is not on Android 11+)
+		try {
+			File[] m = getExternalMediaDirs();
+			if (m != null && m.length > 0 && m[0] != null && (m[0].isDirectory() || m[0].mkdirs())) return m[0];
+		} catch (Throwable ignored) {}
 		File d = getExternalFilesDir(null);
 		if (d == null) d = getFilesDir();
 		return d;
@@ -106,7 +111,7 @@ public class AssetLoaderActivity extends Activity {
 			for (String r : ROOTS) {
 				if (!hasData(new File(base, r))) {
 					ui.post(() -> {
-						status.setText("No game data found.\n\nOpen this APK in MT Manager, add your files to\nassets/valve/ and assets/cstrike/,\nthen save and sign it.");
+						status.setText("No game data found.\n\nCopy your valve and cstrike folders to\n" + base.getAbsolutePath() + "\nthen open the app again.");
 						bar.setVisibility(android.view.View.GONE);
 					});
 					marker.delete();

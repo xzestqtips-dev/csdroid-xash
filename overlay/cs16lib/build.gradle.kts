@@ -7,7 +7,11 @@ android {
 	defaultConfig {
 		minSdk = 21
 		ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
-		externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
+		externalNativeBuild { cmake {
+			arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--gc-sections -Wl,--icf=safe")
+			cFlags += listOf("-ffunction-sections", "-fdata-sections")
+			cppFlags += listOf("-ffunction-sections", "-fdata-sections")
+		} }
 	}
 	externalNativeBuild {
 		cmake {

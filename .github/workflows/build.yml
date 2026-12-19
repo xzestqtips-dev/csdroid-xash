@@ -22,6 +22,21 @@ jobs:
       - name: Build
         working-directory: xash3d-fwgs/android
         run: ./gradlew assembleRelease --no-daemon -Pandroid.injected.signing.store.file=$PWD/debug.keystore -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android
+      - name: Recompress and re-sign APK
+        continue-on-error: true
+        run: |
+          set -e
+          sudo apt-get install -y p7zip-full >/dev/null
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          cd xash3d-fwgs/android/app/build/outputs/apk/release
+          f=$(ls *.apk | head -1)
+          rm -rf x r.zip a.apk && mkdir x && (cd x && unzip -q ../$f && rm -rf META-INF)
+          (cd x && 7z a -tzip -mx=9 -mfb=258 -mpass=15 ../r.zip . -x'!resources.arsc' >/dev/null && 7z a -tzip -mx=0 ../r.zip resources.arsc >/dev/null)
+          $BT/zipalign -f -p 4 r.zip a.apk
+          $BT/apksigner sign --ks $GITHUB_WORKSPACE/xash3d-fwgs/android/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android a.apk
+          $BT/apksigner verify a.apk
+          ls -l $f a.apk
+          if [ $(stat -c%s a.apk) -lt $(stat -c%s $f) ]; then mv a.apk $f; fi
       - name: Rename APK
         run: |
           cd xash3d-fwgs/android/app/build/outputs/apk/release

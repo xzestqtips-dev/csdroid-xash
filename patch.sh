@@ -153,3 +153,24 @@ for d in $A/res/values-*; do
 done
 find $A/assets -name .git -prune -exec rm -rf {} +
 ls -d $A/res/values* | tr '\n' ' '; echo
+
+# 11. save settings (config.cfg) whenever the app goes to the background.
+# The engine only writes config.cfg on a clean quit, and Android usually kills
+# the app instead, so settings/key binds/sensitivity were lost.
+python3 - <<PY
+p="xash3d-fwgs/engine/platform/sdl2/host_sdl2.c"
+s=open(p).read()
+old="""\t\tcase SDL_WINDOWEVENT_FOCUS_LOST:
+\t\t\tSDLash_ActiveEvent( false );
+\t\t\tbreak;"""
+new="""\t\tcase SDL_WINDOWEVENT_FOCUS_LOST:
+\t\t\tSDLash_ActiveEvent( false );
+#if XASH_ANDROID
+\t\t\tif( host.type == HOST_NORMAL && host.status != HOST_SHUTDOWN )
+\t\t\t\tHost_WriteConfig();
+#endif
+\t\t\tbreak;"""
+assert old in s
+open(p,"w").write(s.replace(old,new,1))
+PY
+grep -c "Host_WriteConfig" xash3d-fwgs/engine/platform/sdl2/host_sdl2.c
