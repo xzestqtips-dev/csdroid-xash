@@ -89,3 +89,20 @@ if "layoutInDisplayCutoutMode" not in s:
 PY
 grep -c max_aspect $A/AndroidManifest.xml
 grep -c layoutInDisplayCutoutMode $E/app/src/main/java/su/xash/engine/XashActivity.java
+
+# 7. stretch + center the game surface
+python3 - <<PY
+p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
+s=open(p).read()
+old="mSurface.getHolder().setFixedSize(fw, fh);"
+new="""mSurface.getHolder().setFixedSize(fw, fh);
+\t\t\tandroid.view.ViewGroup.LayoutParams slp = mSurface.getLayoutParams();
+\t\t\tif (slp != null) {
+\t\t\t\tslp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+\t\t\t\tslp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+\t\t\t\tmSurface.setLayoutParams(slp);
+\t\t\t}"""
+assert old in s
+open(p,"w").write(s.replace(old,new,1))
+PY
+grep -c MATCH_PARENT $E/app/src/main/java/su/xash/engine/XashActivity.java
