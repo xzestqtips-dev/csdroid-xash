@@ -106,3 +106,21 @@ assert old in s
 open(p,"w").write(s.replace(old,new,1))
 PY
 grep -c MATCH_PARENT $E/app/src/main/java/su/xash/engine/XashActivity.java
+# 7. stretch the game surface to fill the screen
+python3 - <<PY
+p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
+s=open(p).read()
+old="if (fw > 0 && fh > 0 && mSurface != null) mSurface.getHolder().setFixedSize(fw, fh);"
+new="""if (fw > 0 && fh > 0 && mSurface != null) {
+\t\t\tmSurface.getHolder().setFixedSize(fw, fh);
+\t\t\tandroid.view.ViewGroup.LayoutParams slp = mSurface.getLayoutParams();
+\t\t\tif (slp != null) {
+\t\t\t\tslp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+\t\t\t\tslp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+\t\t\t\tmSurface.setLayoutParams(slp);
+\t\t\t}
+\t\t}"""
+assert old in s
+open(p,"w").write(s.replace(old,new,1))
+PY
+grep -c MATCH_PARENT $E/app/src/main/java/su/xash/engine/XashActivity.java
