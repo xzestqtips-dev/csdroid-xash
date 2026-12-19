@@ -40,6 +40,6 @@ jobs:
       - name: Rename APK
         run: |
           cd xash3d-fwgs/android/app/build/outputs/apk/release
-          f=$(ls *.apk | head -1); mv "$f" CS-Droid.apk
+          f=$(ls *.apk | head -1); mv "$f" Counter-Strike-Android.apk
       - uses: actions/upload-artifact@v4
-        with: { name: CS-Droid, path: xash3d-fwgs/android/app/build/outputs/apk/release/CS-Droid.apk }
+        with: { name: Counter-Strike-Android, path: xash3d-fwgs/android/app/build/outputs/apk/release/Counter-Strike-Android.apk }

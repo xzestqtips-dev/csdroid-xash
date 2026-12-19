@@ -40,7 +40,19 @@ public class AssetLoaderActivity extends Activity {
 	private static final String[] ROOTS = { "valve", "cstrike" };
 	// Never overwritten once they exist (player settings).
 	private static final Set<String> KEEP = new HashSet<>(Arrays.asList(
-		"config.cfg", "userconfig.cfg", "opengl.cfg", "video.cfg", "listenserver.cfg", "touch.cfg", "autoexec.cfg"));
+		"config.cfg", "opengl.cfg", "video.cfg", "listenserver.cfg", "touch.cfg"));
+	// Folders created in the media dir so files can be dropped in without making them by hand.
+	private static final String[] MEDIA_DIRS = {
+		"valve/sound", "valve/sprites", "valve/models", "valve/maps",
+		"cstrike/cfg", "cstrike/maps", "cstrike/sound", "cstrike/sprites", "cstrike/gfx",
+		"cstrike/overviews", "cstrike/resource", "cstrike/media",
+		"cstrike/models/player/leet", "cstrike/models/player/terror",
+		"cstrike/models/player/arctic", "cstrike/models/player/guerilla",
+		"cstrike/models/player/urban", "cstrike/models/player/gsg9",
+		"cstrike/models/player/sas", "cstrike/models/player/gign",
+		"cstrike/models/player/vip",
+		"cstrike/models/weapons"
+	};
 
 	private final Handler ui = new Handler(Looper.getMainLooper());
 	private ProgressDialog pd;
@@ -57,7 +69,7 @@ public class AssetLoaderActivity extends Activity {
 		int[] r0 = readRes();
 		String res = (r0[0] > 0 && r0[1] > 0) ? r0[0] + " x " + r0[1] : "native resolution";
 		pd = new ProgressDialog(this, AlertDialog.THEME_HOLO_DARK);
-		pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
+		pd.setTitle(relaunch ? "Applying resolution" : "Counter Strike Android");
 		pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
 		pd.setIndeterminate(true);
 		pd.setCancelable(false);
@@ -138,6 +150,7 @@ public class AssetLoaderActivity extends Activity {
 				refresh();
 			});
 			File media = mediaDir();
+			for (String d : MEDIA_DIRS) new File(media, d).mkdirs();
 			for (String r : ROOTS) syncDir(new File(media, r), new File(base, r), fresh);
 
 			for (String r : ROOTS) {
@@ -160,7 +173,7 @@ public class AssetLoaderActivity extends Activity {
 			int[] rr = readRes();
 			int fw = rr[0], fh = rr[1];
 			ui.post(() -> {
-				pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
+				pd.setTitle(relaunch ? "Applying resolution" : "Counter Strike Android");
 				curStatus = "Starting Counter-Strike 1.6";
 				curFile = "";
 				pd.setIndeterminate(false);
@@ -251,10 +264,10 @@ public class AssetLoaderActivity extends Activity {
 			boolean doCopy;
 			if (!d.exists()) doCopy = true;
 			else if (keep) doCopy = fresh;
-			else doCopy = k.lastModified() > d.lastModified() + 2000;
+			else doCopy = k.length() != d.length() || k.lastModified() != d.lastModified();
 			if (!doCopy) continue;
 			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
-			try { copyFile(k, d); } catch (Exception ignored) {}
+			try { copyFile(k, d); } catch (Exception e) { android.util.Log.e("CSD", "copy failed: " + k, e); }
 		}
 	}
 
@@ -266,6 +279,7 @@ public class AssetLoaderActivity extends Activity {
 			int n;
 			while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
 		}
+		dst.setLastModified(src.lastModified());
 	}
 
 	private static boolean hasData(File dir) {

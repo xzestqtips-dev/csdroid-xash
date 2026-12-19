@@ -128,7 +128,7 @@ grep -c csdStretch $E/app/src/main/java/su/xash/engine/XashActivity.java
 # next to (and never conflicts with) the official Xash3D FWGS app.
 # namespace stays su.xash.engine so the Java/Kotlin classes are untouched.
 APP_ID="com.counterstrike.android"
-APP_NAME="CS-Droid"
+APP_NAME="Counter Strike Android"
 sed -i "s|applicationId = \"su.xash.engine\"|applicationId = \"$APP_ID\"|" $E/app/build.gradle.kts
 sed -i "s|<string name=\"app_name\" translatable=\"false\">[^<]*</string>|<string name=\"app_name\" translatable=\"false\">$APP_NAME</string>|" $A/res/values/strings.xml
 rm -rf $A/res/mipmap-anydpi-v26 $A/res/mipmap-*/ic_launcher_foreground.png $A/res/mipmap-*/ic_launcher_round.png
@@ -550,10 +550,141 @@ void CMenuVidModes::ConfirmCustom()
     s=s.replace("vsync.SetCoord( 360, 670 );","vsync.SetCoord( 360, 700 );",1)
     a="AddButton( L( \"GameUI_Apply\" ), nullptr, PC_OK, VoidCb( &CMenuVidModes::SetConfig ) );"
     assert a in s
-    s=s.replace(a,"AddButton( L( \"GameUI_Apply\" ), nullptr, PC_OK, VoidCb( &CMenuVidModes::ApplyCustom ) );\n\tAddButton( L( \"Native resolution\" ), nullptr, PC_VID_MODES, VoidCb( &CMenuVidModes::ApplyNative ) );",1)
+    s=s.replace(a,"AddButton( L( \"GameUI_Apply\" ), nullptr, PC_OK, VoidCb( &CMenuVidModes::ApplyCustom ) );\n\tAddButton( L( \"Reset resolution\" ), nullptr, PC_VID_MODES, VoidCb( &CMenuVidModes::ApplyNative ) );",1)
     a="\tAddItem( vidList );"
     assert a in s
     s=s.replace(a,a+"\n\tAddItem( customW );\n\tAddItem( customH );",1)
     open(p,"w").write(s)
 PY
 grep -c csd_setres xash3d-fwgs/engine/client/vid_common.c $C/3rdparty/mainui_cpp/menus/VideoModes.cpp
+
+# 16. viewmodel FOV: new cvar r_viewmodel_fov (0 = same as world FOV, 40..130 = own FOV
+# for the first-person weapon model only) + a slider in Options > Video.
+# GL renderer only (that is what the app uses). The world FOV (default_fov) is untouched.
+E="$E" C="$C" python3 - <<'PY'
+import os
+E=os.environ["E"]; C=os.environ["C"]
+R="xash3d-fwgs/ref/gl/"
+
+p=R+"gl_opengl.c"
+s=open(p).read()
+if "r_viewmodel_fov" not in s:
+    a='CVAR_DEFINE_AUTO( gl_overbright,'
+    assert a in s
+    s=s.replace(a,'CVAR_DEFINE_AUTO( r_viewmodel_fov, "0", FCVAR_ARCHIVE, "viewmodel field of view, 0 = same as world, 40-130" );\n'+a,1)
+    a="\tgEngfuncs.Cvar_RegisterVariable( &gl_overbright );"
+    assert a in s
+    s=s.replace(a,a+"\n\tgEngfuncs.Cvar_RegisterVariable( &r_viewmodel_fov );",1)
+    open(p,"w").write(s)
+
+p=R+"gl_local.h"
+s=open(p).read()
+if "r_viewmodel_fov" not in s:
+    a="extern convar_t\tgl_overbright;"
+    assert a in s
+    s=s.replace(a,a+"\nextern convar_t\tr_viewmodel_fov;\nqboolean R_ViewModelProjection( matrix4x4 m );",1)
+    open(p,"w").write(s)
+
+p=R+"gl_rmain.c"
+s=open(p).read()
+if "R_ViewModelProjection" not in s:
+    a="/*\n=============\nR_SetupModelviewMatrix\n=============\n*/"
+    assert a in s
+    s=s.replace(a,r'''/*
+=============
+R_ViewModelProjection
+
+projection with its own FOV for the viewmodel; keeps the world's aspect.
+false = feature off, keep the normal projection
+=============
+*/
+qboolean R_ViewModelProjection( matrix4x4 m )
+{
+	float vf = r_viewmodel_fov.value;
+
+	if( vf <= 0.0f || FBitSet( RI.rvp.flags, RF_DRAW_OVERVIEW ))
+		return false;
+
+	float tx = tan( RI.rvp.fov_x * M_PI_F / 360.0f );
+	float ty = tan( RI.rvp.fov_y * M_PI_F / 360.0f );
+
+	if( tx <= 0.0f || ty <= 0.0f )
+		return false;
+
+	vf = bound( 40.0f, vf, 130.0f );
+
+	GLfloat zNear = 4.0f;
+	GLfloat zFar = Q_max( 256.0f, RI.farClip );
+	GLfloat xMax = zNear * tan( vf * M_PI_F / 360.0f );
+	GLfloat yMax = xMax * ty / tx;
+
+	if( tr.rotation & 1 )
+		Matrix4x4_CreateProjection( m, yMax, -yMax, xMax, -xMax, zNear, zFar );
+	else
+		Matrix4x4_CreateProjection( m, xMax, -xMax, yMax, -yMax, zNear, zFar );
+
+	return true;
+}
+
+'''+a,1)
+    open(p,"w").write(s)
+
+p=R+"gl_studio.c"
+s=open(p).read()
+if "R_ViewModelProjection" not in s:
+    a="\tRI.currentmodel = RI.currententity->model;\n\n\tswitch( RI.currententity->model->type )\n\t{\n\tcase mod_alias:\n\t\tR_DrawAliasModel( RI.currententity );"
+    assert a in s
+    s=s.replace(a,"\tmatrix4x4 vmProj;\n\tqboolean vmFov = R_ViewModelProjection( vmProj );\n\n\tif( vmFov )\n\t{\n\t\tpglMatrixMode( GL_PROJECTION );\n\t\tGL_LoadMatrix( vmProj );\n\t\tpglMatrixMode( GL_MODELVIEW );\n\t}\n\n"+a,1)
+    a="\t// restore depth range\n\tpglDepthRange( gldepthmin, gldepthmax );\n}"
+    assert a in s
+    s=s.replace(a,"\tif( vmFov )\n\t{\n\t\tpglMatrixMode( GL_PROJECTION );\n\t\tGL_LoadMatrix( RI.projectionMatrix );\n\t\tpglMatrixMode( GL_MODELVIEW );\n\t}\n\n"+a,1)
+    open(p,"w").write(s)
+
+# --- menu slider (Options > Video), right column under the preview image
+p=C+"/3rdparty/mainui_cpp/menus/VideoOptions.cpp"
+s=open(p).read()
+if "r_viewmodel_fov" not in s:
+    a="\tCMenuSlider\tbrightness;"
+    assert a in s
+    s=s.replace(a,a+"\n\tCMenuSlider\tviewmodelFov;\n\tCMenuPicButton\tresetFov;\n\tvoid ResetViewmodelFov( void );",1)
+    a="\tdone.szName = L( \"GameUI_OK\" );"
+    assert a in s
+    s=s.replace(a,'''\tviewmodelFov.szName = L( "Viewmodel FOV (0 = default)" );
+\tviewmodelFov.SetCoord( 390, 710 );
+\tviewmodelFov.Setup( 0, 120, 5 );
+\tviewmodelFov.onChanged = CMenuEditable::WriteCvarCb;
+
+\tresetFov.szName = L( "Reset" );
+\tresetFov.SetCoord( 610, 700 );
+\tresetFov.SetPicture( PC_USE_DEFAULTS );
+\tresetFov.onReleased = VoidCb( &CMenuVidOptions::ResetViewmodelFov );
+
+'''+a,1)
+    a="\tAddItem( brightness );"
+    assert a in s
+    s=s.replace(a,a+"\n\tAddItem( viewmodelFov );\n\tAddItem( resetFov );",1)
+    a='void CMenuVidOptions::SaveAndPopMenu( void )'
+    assert a in s
+    s=s.replace(a,'''void CMenuVidOptions::ResetViewmodelFov( void )
+{
+\tviewmodelFov.SetCurrentValue( 0.0f );
+\tviewmodelFov.WriteCvar();
+}
+
+'''+a,1)
+    a='\tbrightness.LinkCvar( "brightness" );'
+    assert a in s
+    s=s.replace(a,a+'\n\tviewmodelFov.LinkCvar( "r_viewmodel_fov" );',1)
+    open(p,"w").write(s)
+PY
+grep -c r_viewmodel_fov xash3d-fwgs/ref/gl/gl_opengl.c xash3d-fwgs/ref/gl/gl_local.h $C/3rdparty/mainui_cpp/menus/VideoOptions.cpp
+grep -c R_ViewModelProjection xash3d-fwgs/ref/gl/gl_rmain.c xash3d-fwgs/ref/gl/gl_studio.c
+
+# 17. smaller APK: leave out the Training Room maps + voice-overs (~5 MB compressed).
+# Set SLIM_TRAINING=0 when running this script to keep them. The in-game "Training"
+# button needs them; drop tr_*.bsp into Android/media/<pkg>/cstrike/maps to get it back.
+if [ "${SLIM_TRAINING:-1}" = "1" ]; then
+  rm -rf $A/assets/sound/training $A/assets/maps/tr_*.bsp
+fi
+# audio/gfx are already compressed; only skip the (useless) re-deflate of .xz-style data
+du -sh $A/assets
