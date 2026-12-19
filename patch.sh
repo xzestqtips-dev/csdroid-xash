@@ -85,40 +85,44 @@ PY
 grep -c max_aspect $A/AndroidManifest.xml
 grep -c layoutInDisplayCutoutMode $E/app/src/main/java/su/xash/engine/XashActivity.java
 
-# 7. stretch + center the game surface
-python3 - <<PY
-p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
-s=open(p).read()
-old="mSurface.getHolder().setFixedSize(fw, fh);"
-new="""mSurface.getHolder().setFixedSize(fw, fh);
-\t\t\tandroid.view.ViewGroup.LayoutParams slp = mSurface.getLayoutParams();
-\t\t\tif (slp != null) {
-\t\t\t\tslp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
-\t\t\t\tslp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
-\t\t\t\tmSurface.setLayoutParams(slp);
-\t\t\t}"""
-assert old in s
-open(p,"w").write(s.replace(old,new,1))
-PY
-grep -c MATCH_PARENT $E/app/src/main/java/su/xash/engine/XashActivity.java
-# 7. stretch the game surface to fill the screen
+# 7. stretch the game surface to fill the whole screen.
+# A SurfaceView with a fixed buffer size and WRAP_CONTENT is measured at the
+# buffer size (so 960x720 sits in the top-left corner). It must be MATCH_PARENT;
+# re-apply it after layout in case SDL resets the params.
 python3 - <<PY
 p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
 s=open(p).read()
 old="if (fw > 0 && fh > 0 && mSurface != null) mSurface.getHolder().setFixedSize(fw, fh);"
 new="""if (fw > 0 && fh > 0 && mSurface != null) {
 \t\t\tmSurface.getHolder().setFixedSize(fw, fh);
-\t\t\tandroid.view.ViewGroup.LayoutParams slp = mSurface.getLayoutParams();
-\t\t\tif (slp != null) {
-\t\t\t\tslp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
-\t\t\t\tslp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
-\t\t\t\tmSurface.setLayoutParams(slp);
-\t\t\t}
+\t\t\tcsdStretch();
+\t\t\tmSurface.post(() -> csdStretch());
+\t\t\tmSurface.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+\t\t\t\tandroid.view.ViewParent pp = v.getParent();
+\t\t\t\tif (pp instanceof android.view.View && (r - l) < ((android.view.View) pp).getWidth()) csdStretch();
+\t\t\t});
 \t\t}"""
 assert old in s
-open(p,"w").write(s.replace(old,new,1))
+s=s.replace(old,new,1)
+m="""\t// CS-Droid: make the game surface fill its parent so the fixed-size buffer is scaled to the screen
+\tprivate void csdStretch() {
+\t\tif (mSurface == null) return;
+\t\tandroid.view.ViewGroup.LayoutParams p = mSurface.getLayoutParams();
+\t\tif (p == null) return;
+\t\tif (p.width != android.view.ViewGroup.LayoutParams.MATCH_PARENT || p.height != android.view.ViewGroup.LayoutParams.MATCH_PARENT) {
+\t\t\tp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+\t\t\tp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+\t\t\tmSurface.setLayoutParams(p);
+\t\t}
+\t}
+
+"""
+k="\t// JNI reads a snapshot"
+assert k in s
+s=s.replace(k,m+k,1)
+open(p,"w").write(s)
 PY
-grep -c MATCH_PARENT $E/app/src/main/java/su/xash/engine/XashActivity.java
+grep -c csdStretch $E/app/src/main/java/su/xash/engine/XashActivity.java
 
 # 8. own identity: new package id + app name + CS 1.6 icon, so it installs
 # next to (and never conflicts with) the official Xash3D FWGS app.
