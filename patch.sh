@@ -815,3 +815,95 @@ if "never write into touch_presets" not in s:
     open(p,"w").write(s)
 PY
 grep -c "never write into touch_presets" xash3d-fwgs/engine/client/input/in_touch.c
+
+
+# 19. on-screen keyboard can be reopened after it was dismissed.
+# When the Android keyboard is closed (back gesture / hide button) SDL stops text input
+# by itself, but the engine and the menu still think it is running, so tapping the
+# field again asked for nothing and the keyboard never came back until the field lost
+# focus. Fix: (a) the engine asks SDL whether text input is really active and restarts
+# it if not, (b) tapping the already-focused menu field requests the keyboard again.
+C="$C" python3 - <<'PY'
+import os
+C=os.environ["C"]
+
+p="xash3d-fwgs/engine/platform/platform.h"
+s=open(p).read()
+if "Platform_IsTextInputActive" not in s:
+    a="static inline void Platform_EnableTextInput( qboolean enable, int x, int y, int w, int h ) { }\n#endif\n"
+    assert a in s
+    s=s.replace(a,a+"""
+// CS-Droid: false when the platform closed text input behind the engine's back (Android keyboard dismissed)
+#if XASH_SDL == 2 && !XASH_PSVITA
+qboolean Platform_IsTextInputActive( void );
+#else
+static inline qboolean Platform_IsTextInputActive( void ) { return true; }
+#endif
+""",1)
+    open(p,"w").write(s)
+
+p="xash3d-fwgs/engine/platform/sdl2/in_sdl2.c"
+s=open(p).read()
+if "Platform_IsTextInputActive" not in s:
+    a="\tSDL_SetTextInputRect( &rect );\n\tSDL_StartTextInput();\n}\n"
+    assert a in s
+    s=s.replace(a,a+"""
+qboolean Platform_IsTextInputActive( void )
+{
+	return SDL_IsTextInputActive() == SDL_TRUE;
+}
+""",1)
+    open(p,"w").write(s)
+
+p="xash3d-fwgs/engine/client/input/in_keys.c"
+s=open(p).read()
+if "Platform_IsTextInputActive" not in s:
+    a="if( enable_platform && ( !key_textinput_enabled || host.textmode != enable || force ))"
+    assert a in s
+    s=s.replace(a,"if( enable_platform && ( !key_textinput_enabled || host.textmode != enable || force || ( enable && !Platform_IsTextInputActive( ))))",1)
+    open(p,"w").write(s)
+
+p=C+"/3rdparty/mainui_cpp/controls/Field.cpp"
+s=open(p).read()
+if "reopens the on-screen keyboard" not in s:
+    a="\t// clipboard paste\n\tif( UI::Key::IsInsert( key )"
+    assert a in s
+    s=s.replace(a,"""\t// CS-Droid: tapping the field that already has focus reopens the on-screen keyboard
+\t// (it was dismissed; no focus event fires for a field that is focused already)
+\tif( key == K_MOUSE1 )
+\t{
+\t\tEngFuncs::SetTextInputRect( m_scPos.x, m_scPos.y, m_scSize.w, m_scSize.h );
+\t\tUI_EnableTextInput( true );
+\t}
+
+"""+a,1)
+    open(p,"w").write(s)
+PY
+grep -c Platform_IsTextInputActive xash3d-fwgs/engine/platform/platform.h xash3d-fwgs/engine/platform/sdl2/in_sdl2.c xash3d-fwgs/engine/client/input/in_keys.c
+grep -c "reopens the on-screen keyboard" $C/3rdparty/mainui_cpp/controls/Field.cpp
+
+# 20. touch layout (control preset) no longer silently changes.
+# Some presets (e.g. cs16 psvita.cfg) contain `touch_config_file "touch_presets/..."`.
+# After applying one, every later save of the layout overwrote the preset file itself,
+# so the next time it was picked the layout came back different. Saves now always go
+# to touch_profiles/<name> (copy).cfg, never into touch_presets/.
+python3 - <<'PY'
+p="xash3d-fwgs/engine/client/input/in_touch.c"
+s=open(p).read()
+if "never write into touch_presets" not in s:
+    a="\tCon_DPrintf( \"%s: %s\\n\", __func__, touch_config_file.string );\n\n\tQ_snprintf( newconfigfile"
+    assert a in s
+    s=s.replace(a,"""\t// CS-Droid: never write into touch_presets, redirect to a profile copy
+\tif( !Q_strnicmp( touch_config_file.string, \"touch_presets/\", 14 ))
+\t{
+\t\tstring base, copyname;
+
+\t\tCOM_FileBase( touch_config_file.string, base, sizeof( base ));
+\t\tQ_snprintf( copyname, sizeof( copyname ), \"touch_profiles/%s (copy).cfg\", base );
+\t\tCvar_DirectSet( &touch_config_file, copyname );
+\t}
+
+"""+a,1)
+    open(p,"w").write(s)
+PY
+grep -c "never write into touch_presets" xash3d-fwgs/engine/client/input/in_touch.c
