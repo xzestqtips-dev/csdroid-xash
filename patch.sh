@@ -174,3 +174,40 @@ assert old in s
 open(p,"w").write(s.replace(old,new,1))
 PY
 grep -c "Host_WriteConfig" xash3d-fwgs/engine/platform/sdl2/host_sdl2.c
+
+# 12. touch accuracy with a stretched surface.
+# SDL normalizes touch coords as event.getX() / mWidth, where mWidth is the
+# *buffer* size from surfaceChanged (e.g. 960x720), but getX() is in *view*
+# pixels (the stretched screen size). Result: taps land in the wrong place.
+# Rescale every MotionEvent from view pixels to buffer pixels before SDL sees it.
+python3 - <<PY
+p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
+s=open(p).read()
+if "csdFixTouch" not in s:
+    a="mSurface.post(() -> csdStretch());"
+    assert a in s
+    s=s.replace(a,a+"\n\t\t\tcsdFixTouch();",1)
+    m="""\t// CS-Droid: map touches from view pixels (stretched) to the fixed buffer size SDL normalizes by
+\tprivate void csdFixTouch() {
+\t\tmSurface.setOnTouchListener((v, e) -> {
+\t\t\tint vw = v.getWidth(), vh = v.getHeight();
+\t\t\tandroid.graphics.Rect f = mSurface.getHolder().getSurfaceFrame();
+\t\t\tif (vw <= 0 || vh <= 0 || f.width() <= 0 || f.height() <= 0 || (f.width() == vw && f.height() == vh))
+\t\t\t\treturn mSurface.onTouch(v, e);
+\t\t\tandroid.graphics.Matrix mx = new android.graphics.Matrix();
+\t\t\tmx.setScale(f.width() / (float) vw, f.height() / (float) vh);
+\t\t\tandroid.view.MotionEvent c = android.view.MotionEvent.obtain(e);
+\t\t\tc.transform(mx);
+\t\t\tboolean r = mSurface.onTouch(v, c);
+\t\t\tc.recycle();
+\t\t\treturn r;
+\t\t});
+\t}
+
+"""
+    k="\t// JNI reads a snapshot"
+    assert k in s
+    s=s.replace(k,m+k,1)
+    open(p,"w").write(s)
+PY
+grep -c csdFixTouch $E/app/src/main/java/su/xash/engine/XashActivity.java
