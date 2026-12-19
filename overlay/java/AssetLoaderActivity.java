@@ -1,22 +1,16 @@
 package su.xash.engine;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.res.AssetManager;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
-import android.util.DisplayMetrics;
-import android.view.Gravity;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -26,15 +20,19 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
  * Launcher activity. On first launch (or after the APK is replaced) copies
- * assets/valve and assets/cstrike into getExternalFilesDir(), then starts
- * XashActivity with the engine base dir pointed there.
+ * assets/valve and assets/cstrike into the private game dir, then starts
+ * XashActivity. The render resolution is chosen in game (Options > Video >
+ * Video Modes); that menu stores it in the "csdroid" prefs and relaunches us.
  *
- * Add game data with MT Manager: open the APK, put your files in
- * assets/valve/ and assets/cstrike/, save, sign.
+ * Runs in its own process (":loader") so it can outlive the game process.
+ *
+ * Look: the stock Android 4.x Holo dark ProgressDialog (still shipped in the
+ * framework) on a plain black window. Nothing is drawn by hand.
  */
 public class AssetLoaderActivity extends Activity {
 	// Change launch arguments here.
@@ -45,28 +43,39 @@ public class AssetLoaderActivity extends Activity {
 		"config.cfg", "userconfig.cfg", "opengl.cfg", "video.cfg", "listenserver.cfg", "touch.cfg", "autoexec.cfg"));
 
 	private final Handler ui = new Handler(Looper.getMainLooper());
-	private TextView status;
-	private ProgressBar bar;
-	private LinearLayout root;
+	private ProgressDialog pd;
+	private boolean relaunch;
+	private String curStatus = "", curFile = "", curDetails = "";
 
 	@Override
 	protected void onCreate(Bundle b) {
+		setTheme(android.R.style.Theme_Holo_NoActionBar_Fullscreen);
 		super.onCreate(b);
-		LinearLayout l = new LinearLayout(this);
-		l.setOrientation(LinearLayout.VERTICAL);
-		l.setGravity(Gravity.CENTER);
-		l.setPadding(48, 48, 48, 48);
-		l.setBackgroundColor(Color.rgb(40, 44, 30));
-		root = l;
-		status = new TextView(this);
-		status.setTextColor(Color.rgb(220, 200, 120));
-		status.setTextSize(16);
-		status.setGravity(Gravity.CENTER);
-		bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-		l.addView(status);
-		l.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-		setContentView(l);
+		relaunch = getIntent().getBooleanExtra("relaunch", false);
+		getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+
+		int[] r0 = readRes();
+		String res = (r0[0] > 0 && r0[1] > 0) ? r0[0] + " x " + r0[1] : "native resolution";
+		pd = new ProgressDialog(this, AlertDialog.THEME_HOLO_DARK);
+		pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
+		pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+		pd.setIndeterminate(true);
+		pd.setCancelable(false);
+		pd.setCanceledOnTouchOutside(false);
+		curStatus = relaunch ? "Restarting at " + res : "Preparing game data";
+		curDetails = "Render size: " + res;
+		pd.setMessage(msg());
+		pd.show();
 		new Thread(this::run, "asset-loader").start();
+	}
+
+	/** Three fixed lines so the dialog does not change height while files scroll by. */
+	private String msg() {
+		return curStatus + "\n" + curFile + "\n" + curDetails;
+	}
+
+	private void refresh() {
+		if (pd != null) pd.setMessage(msg());
 	}
 
 	/** Game runs from private storage: much faster file access than Android/media (FUSE). */
@@ -94,6 +103,9 @@ public class AssetLoaderActivity extends Activity {
 		} catch (Exception e) { return "0"; }
 	}
 
+	// progress bookkeeping (loader thread only)
+	private long bytesDone, startMs, lastUi;
+
 	private void run() {
 		try {
 			File base = baseDir();
@@ -107,33 +119,86 @@ public class AssetLoaderActivity extends Activity {
 				List<String> files = new ArrayList<>();
 				for (String r : ROOTS) walk(am, r, files);
 				int total = files.size();
-				setBar(0, total, "Installing game data...");
+				startMs = System.currentTimeMillis();
+				post("Installing game data", "", 0, Math.max(1, total), total);
 				for (int i = 0; i < total; i++) {
 					String p = files.get(i);
-					copy(am, p, new File(base, p));
-					if ((i & 15) == 0) setBar(i, total, "Installing game data... " + i + "/" + total);
+					bytesDone += copy(am, p, new File(base, p));
+					long now = System.currentTimeMillis();
+					if (now - lastUi > 120) { lastUi = now; post("Installing game data", p, i + 1, total, total); }
 				}
+				post("Installing game data", "", total, Math.max(1, total), total);
 				writeText(marker, st);
 			}
 
-			setBar(0, 1, "Checking game data...");
+			ui.post(() -> {
+				curStatus = "Checking for new files";
+				curFile = "";
+				pd.setIndeterminate(true);
+				refresh();
+			});
 			File media = mediaDir();
 			for (String r : ROOTS) syncDir(new File(media, r), new File(base, r), fresh);
 
 			for (String r : ROOTS) {
 				if (!hasData(new File(base, r))) {
 					ui.post(() -> {
-						status.setText("No game data found.\n\nCopy your valve and cstrike folders to\n" + media.getAbsolutePath() + "\nthen open the app again.");
-						bar.setVisibility(android.view.View.GONE);
+						pd.dismiss();
+						new AlertDialog.Builder(this, AlertDialog.THEME_HOLO_DARK)
+							.setTitle("Game files missing")
+							.setMessage("Copy your valve and cstrike folders to:\n\n" + media.getAbsolutePath()
+								+ "\n\nThen open the app again.")
+							.setCancelable(false)
+							.setPositiveButton("Close", (d, w) -> finish())
+							.show();
 					});
 					marker.delete();
 					return;
 				}
 			}
-			ui.post(() -> showForm(base));
+
+			int[] rr = readRes();
+			int fw = rr[0], fh = rr[1];
+			ui.post(() -> {
+				pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
+				curStatus = "Starting Counter-Strike 1.6";
+				curFile = "";
+				pd.setIndeterminate(false);
+				pd.setMax(1);
+				pd.setProgress(1);
+				refresh();
+			});
+			ui.postDelayed(() -> launch(base, fw, fh), 300);
 		} catch (Throwable t) {
-			ui.post(() -> status.setText("Load failed:\n" + t));
+			ui.post(() -> { pd.setTitle("Load failed"); curStatus = String.valueOf(t); curFile = ""; curDetails = ""; refresh(); });
 		}
+	}
+
+	/** Saved render size ("W H" in files/csd_res.txt, written by the game); a plain file because
+	 *  this process can stay cached and would otherwise read stale SharedPreferences. 0 0 = native. */
+	private int[] readRes() {
+		try {
+			String[] t = readText(new File(getFilesDir(), "csd_res.txt")).split("\\s+");
+			int w = Integer.parseInt(t[0]), h = Integer.parseInt(t[1]);
+			if (w >= 160 && h >= 120) return new int[] { w, h };
+		} catch (Exception ignored) {}
+		return new int[] { 0, 0 };
+	}
+
+	private void post(String s, String f, int i, int max, int total) {
+		final long bytes = bytesDone;
+		final long el = Math.max(1, System.currentTimeMillis() - startMs);
+		ui.post(() -> {
+			curStatus = s;
+			curFile = f.length() > 44 ? "\u2026" + f.substring(f.length() - 43) : f;
+			if (total > 0)
+				curDetails = String.format(Locale.US, "%.1f MB  \u2022  %.1f MB/s",
+					bytes / 1048576.0, bytes / 1048576.0 / (el / 1000.0));
+			pd.setIndeterminate(false);
+			pd.setMax(max);
+			pd.setProgress(i);
+			refresh();
+		});
 	}
 
 	private void launch(File base, int fw, int fh) {
@@ -148,88 +213,6 @@ public class AssetLoaderActivity extends Activity {
 		finish();
 	}
 
-	/** Custom resolution: the game surface is rendered at WxH and scaled to the screen. */
-	private void showForm(File base) {
-		SharedPreferences sp = getSharedPreferences("csdroid", MODE_PRIVATE);
-		DisplayMetrics dm = new DisplayMetrics();
-		getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-		int nw = Math.max(dm.widthPixels, dm.heightPixels);
-		int nh = Math.min(dm.widthPixels, dm.heightPixels);
-		// default: classic 4:3 at screen height, stretched to fill the screen
-		int dw = (nh * 4 / 3) & ~1;
-		int dh = nh;
-
-		root.removeAllViews();
-		TextView title = new TextView(this);
-		title.setTextColor(Color.rgb(220, 200, 120));
-		title.setTextSize(18);
-		title.setGravity(Gravity.CENTER);
-		title.setText("Resolution (stretched to fill the screen)\n4:3 = " + dw + "x" + dh + ", empty = native " + nw + "x" + nh);
-		root.addView(title);
-
-		LinearLayout row = new LinearLayout(this);
-		row.setOrientation(LinearLayout.HORIZONTAL);
-		row.setGravity(Gravity.CENTER);
-		row.setPadding(0, 32, 0, 32);
-		EditText w = field(sp.getInt("fw", dw), "" + nw);
-		EditText h = field(sp.getInt("fh", dh), "" + nh);
-		TextView x = new TextView(this);
-		x.setText("  x  ");
-		x.setTextColor(Color.rgb(220, 200, 120));
-		x.setTextSize(20);
-		row.addView(w);
-		row.addView(x);
-		row.addView(h);
-		root.addView(row);
-
-		LinearLayout btns = new LinearLayout(this);
-		btns.setOrientation(LinearLayout.HORIZONTAL);
-		btns.setGravity(Gravity.CENTER);
-		Button reset = new Button(this);
-		reset.setText("Native");
-		reset.setOnClickListener(v -> { w.setText(""); h.setText(""); });
-		Button r43 = new Button(this);
-		r43.setText("4:3");
-		r43.setOnClickListener(v -> { w.setText(String.valueOf(dw)); h.setText(String.valueOf(dh)); });
-		Button play = new Button(this);
-		play.setText("Play");
-		play.setOnClickListener(v -> {
-			int fw = parse(w), fh = parse(h);
-			if (fw <= 0 || fh <= 0) { fw = 0; fh = 0; }
-			sp.edit().putInt("fw", fw).putInt("fh", fh).apply();
-			launch(base, fw, fh);
-		});
-		btns.addView(reset);
-		btns.addView(r43);
-		btns.addView(play);
-		root.addView(btns);
-	}
-
-	private EditText field(int value, String hint) {
-		EditText e = new EditText(this);
-		e.setInputType(InputType.TYPE_CLASS_NUMBER);
-		e.setEms(5);
-		e.setGravity(Gravity.CENTER);
-		e.setTextColor(Color.WHITE);
-		e.setHintTextColor(Color.GRAY);
-		e.setHint(hint);
-		e.setSingleLine(true);
-		if (value > 0) e.setText(String.valueOf(value));
-		return e;
-	}
-
-	// 0 if empty/invalid, otherwise clamped to a sane range
-	private static int parse(EditText e) {
-		try {
-			int v = Integer.parseInt(e.getText().toString().trim());
-			return Math.max(160, Math.min(v, 8192));
-		} catch (Exception ex) { return 0; }
-	}
-
-	private void setBar(int v, int max, String s) {
-		ui.post(() -> { bar.setMax(max); bar.setProgress(v); status.setText(s); });
-	}
-
 	private static void walk(AssetManager am, String path, List<String> out) throws Exception {
 		String[] kids = am.list(path);
 		if (kids == null || kids.length == 0) {
@@ -242,15 +225,17 @@ public class AssetLoaderActivity extends Activity {
 		for (String k : kids) walk(am, path + "/" + k, out);
 	}
 
-	private void copy(AssetManager am, String asset, File dst) throws Exception {
-		if (dst.exists() && KEEP.contains(dst.getName())) return;
+	private long copy(AssetManager am, String asset, File dst) throws Exception {
+		if (dst.exists() && KEEP.contains(dst.getName())) return 0;
 		File parent = dst.getParentFile();
 		if (parent != null) parent.mkdirs();
+		long total = 0;
 		try (InputStream in = am.open(asset); OutputStream out = new FileOutputStream(dst)) {
 			byte[] buf = new byte[1 << 16];
 			int n;
-			while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+			while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); total += n; }
 		}
+		return total;
 	}
 
 	/** Copy new/changed files from the media folder into the private game dir. */
@@ -268,7 +253,7 @@ public class AssetLoaderActivity extends Activity {
 			else if (keep) doCopy = fresh;
 			else doCopy = k.lastModified() > d.lastModified() + 2000;
 			if (!doCopy) continue;
-			ui.post(() -> status.setText("Importing " + n + "..."));
+			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
 			try { copyFile(k, d); } catch (Exception ignored) {}
 		}
 	}
