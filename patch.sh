@@ -62,3 +62,30 @@ if "fixedw" not in s:
     open(p,"w").write(s.replace(a,b,1))
 PY
 grep -c fixedw $E/app/src/main/java/su/xash/engine/XashActivity.java
+
+# 6. fullscreen: aspect ratio, resizeable, cutout
+python3 - <<PY
+p="$A/AndroidManifest.xml"
+s=open(p).read()
+if 'android.max_aspect' not in s:
+    if 'resizeableActivity' not in s:
+        s=s.replace('<application','<application android:resizeableActivity="true"',1)
+    s=s.replace('</application>','<meta-data android:name="android.max_aspect" android:value="3.0"/></application>',1)
+    open(p,'w').write(s)
+
+p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
+s=open(p).read()
+if "layoutInDisplayCutoutMode" not in s:
+    a="super.onCreate(savedInstanceState);"
+    b=a+"""
+\t\tif (android.os.Build.VERSION.SDK_INT >= 28) {
+\t\t\tandroid.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+\t\t\tlp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+\t\t\tgetWindow().setAttributes(lp);
+\t\t}
+"""
+    assert a in s
+    open(p,"w").write(s.replace(a,b,1))
+PY
+grep -c max_aspect $A/AndroidManifest.xml
+grep -c layoutInDisplayCutoutMode $E/app/src/main/java/su/xash/engine/XashActivity.java
