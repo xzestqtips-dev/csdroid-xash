@@ -132,3 +132,20 @@ sed -i 's| android:roundIcon="[^"]*"||' $A/AndroidManifest.xml
 cp -r overlay/res/. $A/res/
 grep -c "$APP_ID" $E/app/build.gradle.kts
 grep -c "$APP_NAME" $A/res/values/strings.xml
+
+# 9. smaller APK (code/libs only, game data and assets untouched):
+#    - no x86 build (the cs16 client libs are ARM-only anyway)
+#    - strip debug symbols from the .so files (upstream keeps them all)
+sed -i 's|setOf("armeabi-v7a", "arm64-v8a", "x86")|setOf("armeabi-v7a", "arm64-v8a")|' $E/app/build.gradle.kts
+sed -i '/keepDebugSymbols.add/d' $E/app/build.gradle.kts
+grep -c '"x86"' $E/app/build.gradle.kts || true
+grep -c keepDebugSymbols $E/app/build.gradle.kts || true
+
+# 10. drop translations (English only) and stray .git folders
+for d in $A/res/values-*; do
+  case "$(basename $d)" in
+    values-[a-z][a-z]|values-[a-z][a-z][a-z]|values-[a-z][a-z]-r[A-Z][A-Z]) rm -rf "$d" ;;
+  esac
+done
+find $A/assets -name .git -prune -exec rm -rf {} +
+ls -d $A/res/values* | tr '\n' ' '; echo
