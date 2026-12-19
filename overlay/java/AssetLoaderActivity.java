@@ -69,8 +69,15 @@ public class AssetLoaderActivity extends Activity {
 		new Thread(this::run, "asset-loader").start();
 	}
 
+	/** Game runs from private storage: much faster file access than Android/media (FUSE). */
 	private File baseDir() {
-		// Android/media/<package>/ is reachable from any file manager (Android/data is not on Android 11+)
+		File d = new File(getFilesDir(), "game");
+		d.mkdirs();
+		return d;
+	}
+
+	/** Import folder reachable from any file manager; files here are copied into the private game dir. */
+	private File mediaDir() {
 		try {
 			File[] m = getExternalMediaDirs();
 			if (m != null && m.length > 0 && m[0] != null && (m[0].isDirectory() || m[0].mkdirs())) return m[0];
@@ -91,6 +98,7 @@ public class AssetLoaderActivity extends Activity {
 		try {
 			File base = baseDir();
 			File marker = new File(base, ".assets_stamp");
+			boolean fresh = !marker.exists();
 			String st = stamp();
 			AssetManager am = getAssets();
 
@@ -108,10 +116,14 @@ public class AssetLoaderActivity extends Activity {
 				writeText(marker, st);
 			}
 
+			setBar(0, 1, "Checking game data...");
+			File media = mediaDir();
+			for (String r : ROOTS) syncDir(new File(media, r), new File(base, r), fresh);
+
 			for (String r : ROOTS) {
 				if (!hasData(new File(base, r))) {
 					ui.post(() -> {
-						status.setText("No game data found.\n\nCopy your valve and cstrike folders to\n" + base.getAbsolutePath() + "\nthen open the app again.");
+						status.setText("No game data found.\n\nCopy your valve and cstrike folders to\n" + media.getAbsolutePath() + "\nthen open the app again.");
 						bar.setVisibility(android.view.View.GONE);
 					});
 					marker.delete();
@@ -235,6 +247,36 @@ public class AssetLoaderActivity extends Activity {
 		File parent = dst.getParentFile();
 		if (parent != null) parent.mkdirs();
 		try (InputStream in = am.open(asset); OutputStream out = new FileOutputStream(dst)) {
+			byte[] buf = new byte[1 << 16];
+			int n;
+			while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+		}
+	}
+
+	/** Copy new/changed files from the media folder into the private game dir. */
+	private void syncDir(File src, File dst, boolean fresh) {
+		File[] kids = src.listFiles();
+		if (kids == null) return;
+		for (File k : kids) {
+			String n = k.getName();
+			if (n.startsWith(".")) continue;
+			File d = new File(dst, n);
+			if (k.isDirectory()) { syncDir(k, d, fresh); continue; }
+			boolean keep = KEEP.contains(n);
+			boolean doCopy;
+			if (!d.exists()) doCopy = true;
+			else if (keep) doCopy = fresh;
+			else doCopy = k.lastModified() > d.lastModified() + 2000;
+			if (!doCopy) continue;
+			ui.post(() -> status.setText("Importing " + n + "..."));
+			try { copyFile(k, d); } catch (Exception ignored) {}
+		}
+	}
+
+	private static void copyFile(File src, File dst) throws Exception {
+		File parent = dst.getParentFile();
+		if (parent != null) parent.mkdirs();
+		try (InputStream in = new java.io.FileInputStream(src); OutputStream out = new FileOutputStream(dst)) {
 			byte[] buf = new byte[1 << 16];
 			int n;
 			while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
