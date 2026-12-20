@@ -251,7 +251,7 @@ public class AssetLoaderActivity extends Activity {
 
 
 	private static final Set<String> PRUNE = new HashSet<>(Arrays.asList(
-		"wad", "bsp", "mdl", "spr", "wav", "mp3", "tga", "bmp", "png", "res"));
+		"wad", "mdl", "spr", "wav", "mp3", "tga", "bmp", "png", "res"));
 
 	/** Delete imported files from the private game dir once they are removed from the media folder. */
 	private static void prune(File src, File dst) {
