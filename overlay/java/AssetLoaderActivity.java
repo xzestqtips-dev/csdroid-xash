@@ -266,11 +266,22 @@ public class AssetLoaderActivity extends Activity {
 			File rec = new File(d.getPath() + ".src");
 			String sig = k.length() + ":" + k.lastModified();
 			if (!d.exists()) doCopy = true;
-			else if (keep) doCopy = fresh || !sig.equals(readText(rec));
+			else if (keep) {
+				if (fresh) doCopy = true;
+				else if (!rec.exists()) {
+					// first time this file is seen: just remember it, never overwrite the live settings
+					try { writeText(rec, sig); } catch (Exception ignored) {}
+					doCopy = false;
+				} else doCopy = !sig.equals(readText(rec));
+			}
 			else doCopy = k.length() != d.length() || k.lastModified() != d.lastModified();
 			if (!doCopy) continue;
 			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
-			try { copyFile(k, d); if (keep) writeText(rec, sig); } catch (Exception e) { android.util.Log.e("CSD", "copy failed: " + k, e); }
+			try {
+				if (keep && d.exists()) copyFile(d, new File(d.getPath() + ".csdbak")); // safety copy of the live file
+				copyFile(k, d);
+				if (keep) writeText(rec, sig);
+			} catch (Exception e) { android.util.Log.e("CSD", "copy failed: " + k, e); }
 		}
 	}
 
