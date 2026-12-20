@@ -22,7 +22,7 @@ jobs:
         abi: [arm64-v8a, armeabi-v7a]
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { path: kit }
       - name: Clone upstream
         run: |
@@ -31,11 +31,11 @@ jobs:
             git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8
           git -C xash3d-fwgs submodule update --init --checkout --depth 1 3rdparty/nanogl 3rdparty/gl4es/gl4es
           git clone --depth 1 --recurse-submodules --shallow-submodules --jobs 8 https://github.com/FWGS/cs16-client
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - name: Cache NDK and CMake
         id: sdk
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             /usr/local/lib/android/sdk/ndk/${{ env.NDK_VER }}
@@ -45,7 +45,7 @@ jobs:
         if: steps.sdk.outputs.cache-hit != 'true'
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "cmake;3.22.1" "ndk;${NDK_VER}" >/dev/null
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
@@ -86,7 +86,7 @@ jobs:
         run: |
           cd xash3d-fwgs/android/app/build/outputs/apk/release
           f=$(ls *.apk | head -1); mv "$f" Counter-Strike-Android-${{ matrix.abi }}.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Counter-Strike-Android-${{ matrix.abi }}
           path: xash3d-fwgs/android/app/build/outputs/apk/release/Counter-Strike-Android-${{ matrix.abi }}.apk
