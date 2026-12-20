@@ -831,3 +831,43 @@ if 'configChanges' not in m.group(0):
     open(p,"w").write(s.replace(tag,new,1))
 PY
 grep -c 'configChanges' $A/AndroidManifest.xml
+
+# 23. viewmodel FOV slider: one continuous 40-170 range (no 1-39 dead zone, higher max).
+# "Reset" puts the cvar back to 0 (= same as the world FOV).
+python3 - <<PY
+C="$C"
+p=C+"/3rdparty/mainui_cpp/menus/VideoOptions.cpp"
+s=open(p).read()
+if "viewmodelFov.Setup( 40, 170, 5 )" not in s:
+    a='viewmodelFov.Setup( 0, 120, 5 );'
+    assert a in s
+    s=s.replace(a,'viewmodelFov.Setup( 40, 170, 5 );',1)
+    a='viewmodelFov.szName = L( "Viewmodel FOV (0 = default)" );'
+    assert a in s
+    s=s.replace(a,'viewmodelFov.szName = L( "Viewmodel FOV (Reset = default)" );',1)
+    a="\tviewmodelFov.SetCurrentValue( 0.0f );\n\tviewmodelFov.WriteCvar();\n"
+    assert a in s
+    s=s.replace(a,'\tviewmodelFov.SetCurrentValue( 40.0f );\n\tEngFuncs::CvarSetValue( "r_viewmodel_fov", 0.0f );\n',1)
+    open(p,"w").write(s)
+p="xash3d-fwgs/ref/gl/gl_rmain.c"
+s=open(p).read()
+if "bound( 40.0f, vf, 170.0f )" not in s:
+    a="vf = bound( 40.0f, vf, 130.0f );"
+    assert a in s
+    s=s.replace(a,"vf = bound( 40.0f, vf, 170.0f );",1)
+    open(p,"w").write(s)
+PY
+grep -c "Setup( 40, 170, 5 )" $C/3rdparty/mainui_cpp/menus/VideoOptions.cpp
+grep -c "170.0f" xash3d-fwgs/ref/gl/gl_rmain.c
+
+# 24. csd_setres needs BOTH numbers (1280 0 used to become 1280x120)
+python3 - <<'PY'
+p="xash3d-fwgs/engine/client/vid_common.c"
+s=open(p).read()
+if "csd_setres needs both" not in s:
+    a="\tif( w > 0 || h > 0 )\n\t{\n\t\tw = bound( 160, w, 8192 );\n\t\th = bound( 120, h, 8192 );\n\t}\n\telse w = h = 0;\n"
+    assert a in s
+    s=s.replace(a,"\tif( w > 0 && h > 0 )\n\t{\n\t\tw = bound( 160, w, 8192 );\n\t\th = bound( 120, h, 8192 );\n\t}\n\telse if( w > 0 || h > 0 || w < 0 || h < 0 )\n\t{\n\t\t// csd_setres needs both width and height, or 0 0 for native\n\t\tCon_Printf( S_USAGE \"csd_setres <width> <height>  (0 0 = native)\\n\" );\n\t\treturn;\n\t}\n\telse w = h = 0;\n",1)
+    open(p,"w").write(s)
+PY
+grep -c "csd_setres needs both" xash3d-fwgs/engine/client/vid_common.c

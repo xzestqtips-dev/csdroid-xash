@@ -1,28 +1,64 @@
 name: build
 on: { workflow_dispatch: {}, push: { branches: [main] } }
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Upstream commits that patch.sh was tested against. Bump these on purpose.
+  XASH_SHA: 34ed1e23016aded606f7b9f3f0da0554f8861e47
+  CS16_SHA: 95d69f01dfb117605fe0d5e002f592247bf0875f
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with: { path: kit }
-      - name: Clone upstream
+      - name: Clone upstream (pinned)
         run: |
-          git clone --depth 1 https://github.com/FWGS/xash3d-fwgs
+          fetch() { # dir url sha
+            git init -q "$1" && git -C "$1" remote add origin "$2"
+            git -C "$1" fetch -q --depth 1 origin "$3" && git -C "$1" checkout -q FETCH_HEAD
+          }
+          fetch xash3d-fwgs https://github.com/FWGS/xash3d-fwgs "$XASH_SHA"
           git -C xash3d-fwgs submodule update --init --depth 1 --recursive || \
             git -C xash3d-fwgs submodule update --init --depth 1 --recursive
           git -C xash3d-fwgs submodule update --init --checkout --depth 1 3rdparty/nanogl 3rdparty/gl4es/gl4es
-          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/FWGS/cs16-client
+          fetch cs16-client https://github.com/FWGS/cs16-client "$CS16_SHA"
+          git -C cs16-client submodule update --init --depth 1 --recursive || \
+            git -C cs16-client submodule update --init --depth 1 --recursive
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ env.XASH_SHA }}
+          restore-keys: gradle-
       - name: SDK bits
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "cmake;3.22.1" "ndk;29.0.14206865" >/dev/null
       - name: Patch
         run: cp -r kit/overlay . && cp kit/patch.sh . && bash patch.sh
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SEC_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          SEC_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SEC_KEYPASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            { echo "KS_FILE=$RUNNER_TEMP/release.jks"; echo "KS_PASS=$SEC_PASS"; echo "KS_ALIAS=$SEC_ALIAS"; echo "KS_KEYPASS=${SEC_KEYPASS:-$SEC_PASS}"; } >> "$GITHUB_ENV"
+            echo "Signing with the release key"
+          else
+            echo "::warning::No release keystore secrets set. Signing with the public debug key."
+            { echo "KS_FILE=$GITHUB_WORKSPACE/xash3d-fwgs/android/debug.keystore"; echo "KS_PASS=android"; echo "KS_ALIAS=androiddebugkey"; echo "KS_KEYPASS=android"; } >> "$GITHUB_ENV"
+          fi
       - name: Build
         working-directory: xash3d-fwgs/android
-        run: ./gradlew assembleRelease --no-daemon -Pandroid.injected.signing.store.file=$PWD/debug.keystore -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android
+        run: ./gradlew assembleRelease --no-daemon "-Pandroid.injected.signing.store.file=$KS_FILE" "-Pandroid.injected.signing.store.password=$KS_PASS" "-Pandroid.injected.signing.key.alias=$KS_ALIAS" "-Pandroid.injected.signing.key.password=$KS_KEYPASS"
       - name: Recompress and re-sign APK
+        id: recompress
         continue-on-error: true
         run: |
           set -e
@@ -33,13 +69,18 @@ jobs:
           rm -rf x r.zip a.apk && mkdir x && (cd x && unzip -q ../$f && rm -rf META-INF)
           (cd x && 7z a -tzip -mx=9 -mfb=258 -mpass=15 ../r.zip . -x'!resources.arsc' >/dev/null && 7z a -tzip -mx=0 ../r.zip resources.arsc >/dev/null)
           $BT/zipalign -f -p 4 r.zip a.apk
-          $BT/apksigner sign --ks $GITHUB_WORKSPACE/xash3d-fwgs/android/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android a.apk
+          $BT/apksigner sign --ks "$KS_FILE" --ks-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --key-pass env:KS_KEYPASS a.apk
           $BT/apksigner verify a.apk
           ls -l $f a.apk
           if [ $(stat -c%s a.apk) -lt $(stat -c%s $f) ]; then mv a.apk $f; fi
-      - name: Rename APK
+      - name: Warn if recompress failed
+        if: steps.recompress.outcome == 'failure'
+        run: echo "::warning::Recompress/re-sign step FAILED. The APK is the plain gradle build (larger)."
+      - name: Rename and verify APK
         run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           cd xash3d-fwgs/android/app/build/outputs/apk/release
           f=$(ls *.apk | head -1); mv "$f" Counter-Strike-Android.apk
+          $BT/apksigner verify --print-certs Counter-Strike-Android.apk | grep -E "SHA-256|Signer #1 certificate DN"
       - uses: actions/upload-artifact@v4
         with: { name: Counter-Strike-Android, path: xash3d-fwgs/android/app/build/outputs/apk/release/Counter-Strike-Android.apk }
