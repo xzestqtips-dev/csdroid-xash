@@ -259,9 +259,14 @@ public class AssetLoaderActivity extends Activity {
 		if (mine == null) return;
 		for (File d : mine) {
 			String n = d.getName();
-			if (n.startsWith(".") || n.equals("screenshots") || KEEP.contains(n)) continue;
+			if (n.startsWith(".") || n.equals("screenshots") || n.equals("tempdecal.wad") || KEEP.contains(n)) continue;
 			File s = new File(src, n);
-			if (d.isDirectory()) { prune(s, d); continue; }
+			if (d.isDirectory()) {
+				prune(s, d);
+				String[] left = d.list();
+				if (!s.exists() && left != null && left.length == 0) d.delete();
+				continue;
+			}
 			if (s.exists()) continue;
 			if (d.lastModified() <= 2000) continue; // bundled asset
 			int dot = n.lastIndexOf(".");
