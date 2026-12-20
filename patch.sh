@@ -741,3 +741,97 @@ open(p,"w").write(s)
 PY
 grep -c "csdw" xash3d-fwgs/engine/platform/sdl2/vid_sdl2.c $E/app/src/main/java/su/xash/engine/XashActivity.java
 grep -c CSD_GetStretch xash3d-fwgs/ref/gl/gl_fbo.c
+
+# 19. fps_max that actually works.
+# (a) the engine ignored fps_max whenever vsync was on, so the game ran at the
+#     display refresh rate. fps_max is now always honoured, and vsync is only used
+#     when fps_max is 0 (a vsync-locked swap would fight the cap and judder).
+# (b) a value set in the game's own startup scripts (valve.rc/userconfig/autoexec)
+#     could override the saved one on every launch. The saved fps_max is also written
+#     to csd_late.cfg, which runs after all of those at startup.
+python3 - <<PY
+p="xash3d-fwgs/engine/common/host.c"
+s=open(p).read()
+if "csd_late" not in s:
+    a="\t\tfps = gl_vsync.value ? MAX_FPS_HARD : host_maxfps.value;\n"
+    assert a in s
+    s=s.replace(a,"\t\t// CS-Droid: fps_max is always honoured; unlimited (0) only falls back to vsync\n\t\tfps = host_maxfps.value;\n\t\tif( fps <= 0.0 && gl_vsync.value )\n\t\t\tfps = MAX_FPS_HARD;\n",1)
+    a="""		if( gl_vsync.value )
+			fps = max_fps;
+		else
+		{
+			fps = host_maxfps.value;
+			if( fps == 0.0 )
+				fps = max_fps;
+
+			fps = bound( MIN_FPS, fps, max_fps );
+		}
+"""
+    assert a in s
+    s=s.replace(a,"""		fps = host_maxfps.value;
+		if( fps == 0.0 )
+			fps = max_fps;
+
+		fps = bound( MIN_FPS, fps, max_fps );
+""",1)
+    a="""		Cbuf_AddText( "userconfigd\\\\n" );
+		Cbuf_Execute();
+"""
+    assert a in s
+    s=s.replace(a,a+"""#if XASH_ANDROID
+		// CS-Droid: re-apply the saved fps_max after the game's own startup scripts
+		Cbuf_AddText( "exec csd_late.cfg\\\\n" );
+		Cbuf_Execute();
+#endif
+""",1)
+    open(p,"w").write(s)
+
+p="xash3d-fwgs/engine/common/con_utils.c"
+s=open(p).read()
+if "csd_late" not in s:
+    a='\tif( !clgame.hInstance || Sys_CheckParm( "-nowriteconfig" ) ) return;\n'
+    assert a in s
+    s=s.replace(a,"""#if XASH_ANDROID
+	// CS-Droid: last-applied fps_max, executed after the game's startup scripts
+	{
+		file_t *lf = FS_Open( "csd_late.cfg", "w", false );
+		if( lf )
+		{
+			FS_Printf( lf, "fps_max \\\\"%g\\\\"\\\\n", host_maxfps.value );
+			FS_Close( lf );
+		}
+	}
+#endif
+"""+a,1)
+    open(p,"w").write(s)
+
+p="xash3d-fwgs/engine/platform/sdl2/vid_sdl2.c"
+s=open(p).read()
+if "csd_vsync" not in s:
+    a="""	if( FBitSet( gl_vsync.flags, FCVAR_CHANGED ))
+	{
+		ClearBits( gl_vsync.flags, FCVAR_CHANGED );
+
+		if( SDL_GL_SetSwapInterval( gl_vsync.value ) < 0 )
+			Con_Reportf( S_ERROR  "SDL_GL_SetSwapInterval: %s\\\\n", SDL_GetError( ));
+	}
+"""
+    assert a in s
+    s=s.replace(a,"""	// CS-Droid: vsync only when fps_max is 0, otherwise the cap decides the frame rate
+	static int csd_vsync = -1;
+	int want = ( gl_vsync.value && host_maxfps.value <= 0.0f ) ? 1 : 0;
+
+	ClearBits( gl_vsync.flags, FCVAR_CHANGED );
+
+	if( want != csd_vsync )
+	{
+		csd_vsync = want;
+
+		if( SDL_GL_SetSwapInterval( want ) < 0 )
+			Con_Reportf( S_ERROR  "SDL_GL_SetSwapInterval: %s\\\\n", SDL_GetError( ));
+	}
+""",1)
+    open(p,"w").write(s)
+PY
+grep -c csd_late xash3d-fwgs/engine/common/host.c xash3d-fwgs/engine/common/con_utils.c
+grep -c csd_vsync xash3d-fwgs/engine/platform/sdl2/vid_sdl2.c
