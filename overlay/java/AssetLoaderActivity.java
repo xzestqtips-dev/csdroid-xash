@@ -251,7 +251,7 @@ public class AssetLoaderActivity extends Activity {
 			boolean doCopy;
 			if (!d.exists()) doCopy = true;
 			else if (keep) doCopy = fresh;
-			else doCopy = k.lastModified() > d.lastModified() + 2000;
+			else doCopy = k.length() != d.length() || k.lastModified() > d.lastModified() + 2000;
 			if (!doCopy) continue;
 			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
 			try { copyFile(k, d); } catch (Exception ignored) {}
