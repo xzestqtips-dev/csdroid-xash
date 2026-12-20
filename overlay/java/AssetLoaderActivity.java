@@ -44,14 +44,13 @@ public class AssetLoaderActivity extends Activity {
 	// Folders created in the media dir so files can be dropped in without making them by hand.
 	private static final String[] MEDIA_DIRS = {
 		"valve/sound", "valve/sprites", "valve/models", "valve/maps",
-		"cstrike/cfg", "cstrike/maps", "cstrike/sound", "cstrike/sprites", "cstrike/gfx",
+		"cstrike", "cstrike/maps", "cstrike/sound", "cstrike/sprites", "cstrike/gfx",
 		"cstrike/overviews", "cstrike/resource", "cstrike/media",
 		"cstrike/models/player/leet", "cstrike/models/player/terror",
 		"cstrike/models/player/arctic", "cstrike/models/player/guerilla",
 		"cstrike/models/player/urban", "cstrike/models/player/gsg9",
 		"cstrike/models/player/sas", "cstrike/models/player/gign",
-		"cstrike/models/player/vip",
-		"cstrike/models/weapons"
+		"cstrike/models/player/vip"
 	};
 
 	private final Handler ui = new Handler(Looper.getMainLooper());
@@ -262,12 +261,16 @@ public class AssetLoaderActivity extends Activity {
 			if (k.isDirectory()) { syncDir(k, d, fresh); continue; }
 			boolean keep = KEEP.contains(n);
 			boolean doCopy;
+			// Settings files (config.cfg, ...) are kept, but a copy you put in the media folder is imported
+			// whenever you replace or edit it. A small .src note remembers which version was imported last.
+			File rec = new File(d.getPath() + ".src");
+			String sig = k.length() + ":" + k.lastModified();
 			if (!d.exists()) doCopy = true;
-			else if (keep) doCopy = fresh;
+			else if (keep) doCopy = fresh || !sig.equals(readText(rec));
 			else doCopy = k.length() != d.length() || k.lastModified() != d.lastModified();
 			if (!doCopy) continue;
 			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
-			try { copyFile(k, d); } catch (Exception e) { android.util.Log.e("CSD", "copy failed: " + k, e); }
+			try { copyFile(k, d); if (keep) writeText(rec, sig); } catch (Exception e) { android.util.Log.e("CSD", "copy failed: " + k, e); }
 		}
 	}
 
@@ -291,7 +294,11 @@ public class AssetLoaderActivity extends Activity {
 
 	private static String readText(File f) {
 		try (InputStream in = new java.io.FileInputStream(f)) {
-			return new String(in.readAllBytes()).trim();
+			java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+			byte[] buf = new byte[4096];
+			int n;
+			while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+			return new String(bo.toByteArray()).trim();
 		} catch (Exception e) { return ""; }
 	}
 

@@ -871,3 +871,15 @@ if "csd_setres needs both" not in s:
     open(p,"w").write(s)
 PY
 grep -c "csd_setres needs both" xash3d-fwgs/engine/client/vid_common.c
+
+# 25. autoexec.cfg in the cstrike folder runs on every start (after config.cfg and userconfig.d)
+python3 - <<'PY'
+p="xash3d-fwgs/engine/common/host.c"
+s=open(p).read()
+if "autoexec.cfg" not in s:
+    a='\t\tCbuf_AddText( "userconfigd\\n" );\n\t\tCbuf_Execute();\n'
+    assert a in s
+    s=s.replace(a,a+'\n\t\t// CS-Droid: cstrike/autoexec.cfg\n\t\tif( FS_FileExists( "autoexec.cfg", false ))\n\t\t{\n\t\t\tCbuf_AddText( "exec autoexec.cfg\\n" );\n\t\t\tCbuf_Execute();\n\t\t}\n',1)
+    open(p,"w").write(s)
+PY
+grep -c "autoexec.cfg" xash3d-fwgs/engine/common/host.c
