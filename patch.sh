@@ -907,3 +907,77 @@ if "CS-Droid: native-shaped" not in s:
     open(p,"w").write(s)
 PY
 grep -c "Touch_ShapeAspect" xash3d-fwgs/engine/client/input/in_touch.c
+
+# 21. viewmodel FOV: muzzle flashes floated away from the gun.
+# The flash is a separate sprite placed at the viewmodel's muzzle attachment, but it was
+# projected with the normal world FOV while the gun uses r_viewmodel_fov. Sprites that sit
+# on the viewmodel's attachments (sprites/muzzleflash*) now use the viewmodel projection too.
+python3 - <<'PY'
+p="xash3d-fwgs/ref/gl/gl_sprite.c"
+s=open(p).read()
+if "R_DrawSpriteModelInternal" not in s:
+    a="void R_DrawSpriteModel( cl_entity_t *e )\n{"
+    assert s.count(a)==1
+    s=s.replace(a,r'''static void R_DrawSpriteModelInternal( cl_entity_t *e );
+
+void R_DrawSpriteModel( cl_entity_t *e )
+{
+	matrix4x4 vmProj;
+	qboolean vmFov = false;
+
+	// muzzle flash sitting on one of the viewmodel's attachments: draw it with the viewmodel projection
+	if( e->model && tr.viewent && !Q_strncmp( e->model->name, "sprites/muzzleflash", 19 ))
+	{
+		for( int i = 0; i < 4 && !vmFov; i++ )
+		{
+			float dx = e->origin[0] - tr.viewent->attachment[i][0];
+			float dy = e->origin[1] - tr.viewent->attachment[i][1];
+			float dz = e->origin[2] - tr.viewent->attachment[i][2];
+
+			if( dx * dx + dy * dy + dz * dz < 36.0f )
+				vmFov = R_ViewModelProjection( vmProj );
+		}
+	}
+
+	if( vmFov )
+	{
+		pglMatrixMode( GL_PROJECTION );
+		GL_LoadMatrix( vmProj );
+		pglMatrixMode( GL_MODELVIEW );
+	}
+
+	R_DrawSpriteModelInternal( e );
+
+	if( vmFov )
+	{
+		pglMatrixMode( GL_PROJECTION );
+		GL_LoadMatrix( RI.projectionMatrix );
+		pglMatrixMode( GL_MODELVIEW );
+	}
+}
+
+static void R_DrawSpriteModelInternal( cl_entity_t *e )
+{''',1)
+    open(p,"w").write(s)
+PY
+grep -c R_DrawSpriteModelInternal xash3d-fwgs/ref/gl/gl_sprite.c
+
+# 20. crosshair missing at custom resolutions <= 640 px wide (e.g. 555x555).
+# With cl_crosshair_size "auto" the client only picked a scale base for widths > 640,
+# so at 640 and below it stayed at its initial -1. The crosshair length/distance were
+# then divided by -1 and came out negative = nothing drawn. Use 640 as the base and
+# never scale by a non-positive base.
+C="$C" python3 - <<'PY'
+import os
+p=os.environ["C"]+"/cl_dll/ammo.cpp"
+s=open(p).read()
+if "CS-Droid: crosshair base" not in s:
+    a="\t\t}\n\t\tbreak;\n\tcase 1:\n\t\tm_iCrosshairScaleBase = 1024;"
+    assert s.count(a)==1
+    s=s.replace(a,"\t\t}\n\t\telse\n\t\t\tm_iCrosshairScaleBase = 640; // CS-Droid: crosshair base (was left at -1 for width <= 640)\n\t\tbreak;\n\tcase 1:\n\t\tm_iCrosshairScaleBase = 1024;",1)
+    a="if ( ScreenWidth != m_iCrosshairScaleBase )"
+    assert s.count(a)==1
+    s=s.replace(a,"if ( m_iCrosshairScaleBase > 0 && ScreenWidth != m_iCrosshairScaleBase )",1)
+    open(p,"w").write(s)
+PY
+grep -c "CS-Droid: crosshair base" $C/cl_dll/ammo.cpp
