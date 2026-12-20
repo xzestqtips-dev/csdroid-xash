@@ -876,3 +876,7 @@ fi
 # score button: hold to show the scoreboard, keep moving
 sed -i 's|touch_addbutton "score" \("[^"]*"\) "scoreboard"|touch_addbutton "score" \1 "+showscores"|' $A/assets/touch.cfg
 grep -c '+showscores' $A/assets/touch.cfg
+
+# default: smooth scaling (no blocky pixels); texture defaults stay at engine stock
+sed -i 's/gl_fbo_nearest, "1"/gl_fbo_nearest, "0"/' xash3d-fwgs/ref/gl/gl_opengl.c
+grep -c 'gl_fbo_nearest, "0"' xash3d-fwgs/ref/gl/gl_opengl.c

@@ -36,7 +36,7 @@ import java.util.Set;
  */
 public class AssetLoaderActivity extends Activity {
 	// Change launch arguments here.
-	private static final String ARGS = "-console -log -ref gles3compat +set gl_fbo_nearest 1 +sv_lan 1 +maxplayers 8 +map de_dust2";
+	private static final String ARGS = "-console -log -ref gles3compat +sv_lan 1 +maxplayers 8 +map de_dust2";
 	private static final String[] ROOTS = { "valve", "cstrike" };
 	// Never overwritten once they exist (player settings).
 	private static final Set<String> KEEP = new HashSet<>(Arrays.asList(
@@ -109,6 +109,12 @@ public class AssetLoaderActivity extends Activity {
 	private void run() {
 		try {
 			File base = baseDir();
+			// one-time: drop old saved video settings so the new defaults apply
+			File dv = new File(base, ".defaults_v1");
+			if (!dv.exists()) {
+				for (String r : ROOTS) new File(new File(base, r), "opengl.cfg").delete();
+				writeText(dv, "1");
+			}
 			File marker = new File(base, ".assets_stamp");
 			boolean fresh = !marker.exists();
 			String st = stamp();
