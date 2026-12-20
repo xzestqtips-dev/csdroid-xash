@@ -40,18 +40,7 @@ public class AssetLoaderActivity extends Activity {
 	private static final String[] ROOTS = { "valve", "cstrike" };
 	// Never overwritten once they exist (player settings).
 	private static final Set<String> KEEP = new HashSet<>(Arrays.asList(
-		"config.cfg", "opengl.cfg", "video.cfg", "listenserver.cfg", "touch.cfg"));
-	// Folders created in the media dir so files can be dropped in without making them by hand.
-	private static final String[] MEDIA_DIRS = {
-		"valve/sound", "valve/sprites", "valve/models", "valve/maps",
-		"cstrike", "cstrike/maps", "cstrike/sound", "cstrike/sprites", "cstrike/gfx",
-		"cstrike/overviews", "cstrike/resource", "cstrike/media",
-		"cstrike/models/player/leet", "cstrike/models/player/terror",
-		"cstrike/models/player/arctic", "cstrike/models/player/guerilla",
-		"cstrike/models/player/urban", "cstrike/models/player/gsg9",
-		"cstrike/models/player/sas", "cstrike/models/player/gign",
-		"cstrike/models/player/vip"
-	};
+		"config.cfg", "userconfig.cfg", "opengl.cfg", "video.cfg", "listenserver.cfg", "touch.cfg", "autoexec.cfg"));
 
 	private final Handler ui = new Handler(Looper.getMainLooper());
 	private ProgressDialog pd;
@@ -68,7 +57,7 @@ public class AssetLoaderActivity extends Activity {
 		int[] r0 = readRes();
 		String res = (r0[0] > 0 && r0[1] > 0) ? r0[0] + " x " + r0[1] : "native resolution";
 		pd = new ProgressDialog(this, AlertDialog.THEME_HOLO_DARK);
-		pd.setTitle(relaunch ? "Applying resolution" : "Counter Strike Android");
+		pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
 		pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
 		pd.setIndeterminate(true);
 		pd.setCancelable(false);
@@ -122,7 +111,6 @@ public class AssetLoaderActivity extends Activity {
 			File base = baseDir();
 			File marker = new File(base, ".assets_stamp");
 			boolean fresh = !marker.exists();
-			csdRestore(base, fresh);
 			String st = stamp();
 			AssetManager am = getAssets();
 
@@ -150,9 +138,7 @@ public class AssetLoaderActivity extends Activity {
 				refresh();
 			});
 			File media = mediaDir();
-			for (String d : MEDIA_DIRS) new File(media, d).mkdirs();
 			for (String r : ROOTS) syncDir(new File(media, r), new File(base, r), fresh);
-			csdBackup(base, media);
 
 			for (String r : ROOTS) {
 				if (!hasData(new File(base, r))) {
@@ -174,7 +160,7 @@ public class AssetLoaderActivity extends Activity {
 			int[] rr = readRes();
 			int fw = rr[0], fh = rr[1];
 			ui.post(() -> {
-				pd.setTitle(relaunch ? "Applying resolution" : "Counter Strike Android");
+				pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
 				curStatus = "Starting Counter-Strike 1.6";
 				curFile = "";
 				pd.setIndeterminate(false);
@@ -263,27 +249,12 @@ public class AssetLoaderActivity extends Activity {
 			if (k.isDirectory()) { syncDir(k, d, fresh); continue; }
 			boolean keep = KEEP.contains(n);
 			boolean doCopy;
-			// Settings files (config.cfg, ...) are kept, but a copy you put in the media folder is imported
-			// whenever you replace or edit it. A small .src note remembers which version was imported last.
-			File rec = new File(d.getPath() + ".src");
-			String sig = k.length() + ":" + k.lastModified();
 			if (!d.exists()) doCopy = true;
-			else if (keep) {
-				if (fresh) doCopy = true;
-				else if (!rec.exists()) {
-					// first time this file is seen: just remember it, never overwrite the live settings
-					try { writeText(rec, sig); } catch (Exception ignored) {}
-					doCopy = false;
-				} else doCopy = !sig.equals(readText(rec));
-			}
-			else doCopy = k.length() != d.length() || k.lastModified() != d.lastModified();
+			else if (keep) doCopy = fresh;
+			else doCopy = k.lastModified() > d.lastModified() + 2000;
 			if (!doCopy) continue;
 			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
-			try {
-				if (keep && d.exists()) copyFile(d, new File(d.getPath() + ".csdbak")); // safety copy of the live file
-				copyFile(k, d);
-				if (keep) writeText(rec, sig);
-			} catch (Exception e) { android.util.Log.e("CSD", "copy failed: " + k, e); }
+			try { copyFile(k, d); } catch (Exception ignored) {}
 		}
 	}
 
@@ -295,69 +266,6 @@ public class AssetLoaderActivity extends Activity {
 			int n;
 			while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
 		}
-		dst.setLastModified(src.lastModified());
-	}
-
-	// ---- settings backup -------------------------------------------------------------------
-	// Every launch the settings and touch layouts are copied to <media>/backup/latest (the
-	// version before that goes to backup/previous). After a reinstall they come back on their
-	// own. To restore by hand, move files from backup/latest or backup/previous into
-	// backup/restore (keep the cstrike/... folders) and start the game.
-	private static final String[] BACKUP_FILES = {
-		"cstrike/config.cfg", "cstrike/touch.cfg", "cstrike/video.cfg",
-		"cstrike/opengl.cfg", "cstrike/listenserver.cfg", "cstrike/userconfig.cfg"
-	};
-	private static final String[] BACKUP_DIRS = { "cstrike/touch_profiles" };
-
-	private static void csdCollect(File dir, String rel, List<String> out) {
-		File[] kids = dir.listFiles();
-		if (kids == null) return;
-		for (File f : kids) {
-			if (f.getName().startsWith(".")) continue;
-			String r = rel.isEmpty() ? f.getName() : rel + "/" + f.getName();
-			if (f.isDirectory()) csdCollect(f, r, out); else out.add(r);
-		}
-	}
-
-	private void csdRestore(File base, boolean fresh) {
-		try {
-			File bk = new File(mediaDir(), "backup");
-			File latest = new File(bk, "latest"), restore = new File(bk, "restore");
-			restore.mkdirs();
-			// 1. manual restore: files placed in backup/restore are copied back, then removed
-			List<String> manual = new ArrayList<>();
-			csdCollect(restore, "", manual);
-			for (String p : manual) {
-				File src = new File(restore, p);
-				copyFile(src, new File(base, p));
-				src.delete();
-			}
-			// 2. after a fresh install, anything missing comes back from the latest backup
-			if (fresh) {
-				List<String> saved = new ArrayList<>();
-				csdCollect(latest, "", saved);
-				for (String p : saved) {
-					File d = new File(base, p);
-					if (!d.exists()) copyFile(new File(latest, p), d);
-				}
-			}
-		} catch (Throwable e) { android.util.Log.e("CSD", "restore failed", e); }
-	}
-
-	private void csdBackup(File base, File media) {
-		try {
-			File bk = new File(media, "backup");
-			File latest = new File(bk, "latest"), prev = new File(bk, "previous");
-			List<String> now = new ArrayList<>();
-			for (String f : BACKUP_FILES) if (new File(base, f).isFile()) now.add(f);
-			for (String d : BACKUP_DIRS) csdCollect(new File(base, d), d, now);
-			for (String p : now) {
-				File src = new File(base, p), l = new File(latest, p);
-				if (l.exists() && l.length() == src.length() && l.lastModified() == src.lastModified()) continue;
-				if (l.exists()) copyFile(l, new File(prev, p));
-				copyFile(src, l);
-			}
-		} catch (Throwable e) { android.util.Log.e("CSD", "backup failed", e); }
 	}
 
 	private static boolean hasData(File dir) {
@@ -369,11 +277,7 @@ public class AssetLoaderActivity extends Activity {
 
 	private static String readText(File f) {
 		try (InputStream in = new java.io.FileInputStream(f)) {
-			java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-			byte[] buf = new byte[4096];
-			int n;
-			while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-			return new String(bo.toByteArray()).trim();
+			return new String(in.readAllBytes()).trim();
 		} catch (Exception e) { return ""; }
 	}
 
