@@ -1014,3 +1014,74 @@ rep(C+"/3rdparty/mainui_cpp/menus/AdvancedControls.cpp",[
 PY
 grep -c viewmodel_fov $C/cl_dll/hud.cpp $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
 grep -c ApplyViewModelFov $C/cl_dll/StudioModelRenderer.cpp
+
+# 27. background throttle: when the app loses focus the engine keeps a running
+# listen server at full speed (sleeptime 1). On Android that keeps the phone hot,
+# so run at ~10 fps while in the background.
+python3 - <<PY
+p="xash3d-fwgs/engine/common/host.c"
+s=open(p).read()
+old="""\tcase HOST_NOFOCUS:
+\t\tif( SV_Active() && CL_IsInGame())
+\t\t\treturn host_sleeptime.value;
+\t\t// fallthrough
+"""
+new="""\tcase HOST_NOFOCUS:
+#if XASH_ANDROID
+\t\treturn 100; // background: ~10 fps instead of full speed
+#else
+\t\tif( SV_Active() && CL_IsInGame())
+\t\t\treturn host_sleeptime.value;
+\t\t// fallthrough
+#endif
+"""
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,new,1))
+PY
+grep -c "background: ~10 fps" xash3d-fwgs/engine/common/host.c
+
+# 28. auto-pause: SDL_HINT_ANDROID_BLOCK_ON_PAUSE is 0 in this engine, so the game
+# (server + bots) keeps running when you leave the app. Pause it when focus is lost
+# and resume it when you come back (only if we paused it, never undoes your own pause).
+python3 - <<'PY'
+p="xash3d-fwgs/engine/platform/sdl2/host_sdl2.c"
+s=open(p).read()
+
+helper='''#if XASH_ANDROID
+static qboolean csd_autopaused;
+
+// leaving the app pauses a running game, coming back resumes it
+static void CSD_AutoPause( qboolean away )
+{
+	if( away )
+	{
+		if( host.type == HOST_NORMAL && SV_Active() && CL_IsInGame() && !cl.paused )
+		{
+			Cbuf_AddText( "pausable 1\\npause\\n" );
+			csd_autopaused = true;
+		}
+	}
+	else if( csd_autopaused )
+	{
+		csd_autopaused = false;
+		if( cl.paused )
+			Cbuf_AddText( "pause\\n" );
+	}
+}
+#endif
+
+'''
+k="static void SDLash_ActiveEvent( int gain )"
+assert s.count(k)==1
+s=s.replace(k,helper+k,1)
+
+a="\t\t\t\tHost_WriteConfig();\n#endif\n\t\t\tbreak;"
+assert s.count(a)==1
+s=s.replace(a,"\t\t\t\tHost_WriteConfig();\n\t\t\tCSD_AutoPause( true );\n#endif\n\t\t\tbreak;",1)
+
+g="\t\tcase SDL_WINDOWEVENT_FOCUS_GAINED:\n\t\t\tSDLash_ActiveEvent( true );\n\t\t\tbreak;"
+assert s.count(g)==1
+s=s.replace(g,"\t\tcase SDL_WINDOWEVENT_FOCUS_GAINED:\n\t\t\tSDLash_ActiveEvent( true );\n#if XASH_ANDROID\n\t\t\tCSD_AutoPause( false );\n#endif\n\t\t\tbreak;",1)
+open(p,"w").write(s)
+PY
+grep -c "CSD_AutoPause" xash3d-fwgs/engine/platform/sdl2/host_sdl2.c
