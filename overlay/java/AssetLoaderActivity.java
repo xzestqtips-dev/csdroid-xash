@@ -235,6 +235,7 @@ public class AssetLoaderActivity extends Activity {
 			int n;
 			while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); total += n; }
 		}
+		dst.setLastModified(1000L);
 		return total;
 	}
 
@@ -254,7 +255,7 @@ public class AssetLoaderActivity extends Activity {
 			else doCopy = k.length() != d.length() || k.lastModified() > d.lastModified() + 2000;
 			if (!doCopy) continue;
 			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
-			try { copyFile(k, d); } catch (Exception ignored) {}
+			try { copyFile(k, d); } catch (Exception e) { android.util.Log.e("csdroid", "import failed: " + k, e); ui.post(() -> { curDetails = "Import failed: " + n; refresh(); }); }
 		}
 	}
 
@@ -277,7 +278,10 @@ public class AssetLoaderActivity extends Activity {
 
 	private static String readText(File f) {
 		try (InputStream in = new java.io.FileInputStream(f)) {
-			return new String(in.readAllBytes()).trim();
+			java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+			byte[] b = new byte[4096]; int n;
+			while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+			return new String(bo.toByteArray()).trim();
 		} catch (Exception e) { return ""; }
 	}
 

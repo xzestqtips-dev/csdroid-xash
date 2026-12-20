@@ -26,11 +26,11 @@ jobs:
         with: { path: kit }
       - name: Clone upstream
         run: |
-          git clone --depth 1 https://github.com/FWGS/xash3d-fwgs
+          git init -q xash3d-fwgs && git -C xash3d-fwgs remote add origin https://github.com/FWGS/xash3d-fwgs && git -C xash3d-fwgs fetch --depth 1 origin 5c0b95ca825d4aec0facf64828c47f5e5ac95249 && git -C xash3d-fwgs checkout -q FETCH_HEAD
           git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8 || \
             git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8
           git -C xash3d-fwgs submodule update --init --checkout --depth 1 3rdparty/nanogl 3rdparty/gl4es/gl4es
-          git clone --depth 1 --recurse-submodules --shallow-submodules --jobs 8 https://github.com/FWGS/cs16-client
+          git init -q cs16-client && git -C cs16-client remote add origin https://github.com/FWGS/cs16-client && git -C cs16-client fetch --depth 1 origin 95d69f01dfb117605fe0d5e002f592247bf0875f && git -C cs16-client checkout -q FETCH_HEAD && git -C cs16-client submodule update --init --depth 1 --recursive --jobs 8
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - name: Cache NDK and CMake
