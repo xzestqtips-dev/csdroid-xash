@@ -122,6 +122,7 @@ public class AssetLoaderActivity extends Activity {
 			File base = baseDir();
 			File marker = new File(base, ".assets_stamp");
 			boolean fresh = !marker.exists();
+			csdRestore(base, fresh);
 			String st = stamp();
 			AssetManager am = getAssets();
 
@@ -151,6 +152,7 @@ public class AssetLoaderActivity extends Activity {
 			File media = mediaDir();
 			for (String d : MEDIA_DIRS) new File(media, d).mkdirs();
 			for (String r : ROOTS) syncDir(new File(media, r), new File(base, r), fresh);
+			csdBackup(base, media);
 
 			for (String r : ROOTS) {
 				if (!hasData(new File(base, r))) {
@@ -294,6 +296,68 @@ public class AssetLoaderActivity extends Activity {
 			while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
 		}
 		dst.setLastModified(src.lastModified());
+	}
+
+	// ---- settings backup -------------------------------------------------------------------
+	// Every launch the settings and touch layouts are copied to <media>/backup/latest (the
+	// version before that goes to backup/previous). After a reinstall they come back on their
+	// own. To restore by hand, move files from backup/latest or backup/previous into
+	// backup/restore (keep the cstrike/... folders) and start the game.
+	private static final String[] BACKUP_FILES = {
+		"cstrike/config.cfg", "cstrike/touch.cfg", "cstrike/video.cfg",
+		"cstrike/opengl.cfg", "cstrike/listenserver.cfg", "cstrike/userconfig.cfg"
+	};
+	private static final String[] BACKUP_DIRS = { "cstrike/touch_profiles" };
+
+	private static void csdCollect(File dir, String rel, List<String> out) {
+		File[] kids = dir.listFiles();
+		if (kids == null) return;
+		for (File f : kids) {
+			if (f.getName().startsWith(".")) continue;
+			String r = rel.isEmpty() ? f.getName() : rel + "/" + f.getName();
+			if (f.isDirectory()) csdCollect(f, r, out); else out.add(r);
+		}
+	}
+
+	private void csdRestore(File base, boolean fresh) {
+		try {
+			File bk = new File(mediaDir(), "backup");
+			File latest = new File(bk, "latest"), restore = new File(bk, "restore");
+			restore.mkdirs();
+			// 1. manual restore: files placed in backup/restore are copied back, then removed
+			List<String> manual = new ArrayList<>();
+			csdCollect(restore, "", manual);
+			for (String p : manual) {
+				File src = new File(restore, p);
+				copyFile(src, new File(base, p));
+				src.delete();
+			}
+			// 2. after a fresh install, anything missing comes back from the latest backup
+			if (fresh) {
+				List<String> saved = new ArrayList<>();
+				csdCollect(latest, "", saved);
+				for (String p : saved) {
+					File d = new File(base, p);
+					if (!d.exists()) copyFile(new File(latest, p), d);
+				}
+			}
+		} catch (Throwable e) { android.util.Log.e("CSD", "restore failed", e); }
+	}
+
+	private void csdBackup(File base, File media) {
+		try {
+			File bk = new File(media, "backup");
+			File latest = new File(bk, "latest"), prev = new File(bk, "previous");
+			List<String> now = new ArrayList<>();
+			for (String f : BACKUP_FILES) if (new File(base, f).isFile()) now.add(f);
+			for (String d : BACKUP_DIRS) csdCollect(new File(base, d), d, now);
+			for (String p : now) {
+				File src = new File(base, p), l = new File(latest, p);
+				if (l.exists() && l.length() == src.length() && l.lastModified() == src.lastModified()) continue;
+				if (l.exists()) copyFile(l, new File(prev, p));
+				copyFile(src, l);
+			}
+		} catch (Throwable e) { android.util.Log.e("CSD", "backup failed", e); }
 	}
 
 	private static boolean hasData(File dir) {
