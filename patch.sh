@@ -883,3 +883,27 @@ if "autoexec.cfg" not in s:
     open(p,"w").write(s)
 PY
 grep -c "autoexec.cfg" xash3d-fwgs/engine/common/host.c
+
+# 19. touch UI stays native-shaped under a stretched custom resolution.
+# Layout fractions are already resolution independent, but a few things were still
+# sized from the *buffer* aspect, so they stretched and snapped to a different grid
+# at a custom resolution: the editor grid / snapping (buttons jumped when edited or
+# rounded), text and glyph textures, and the editor's close button.
+# All switched to Touch_ShapeAspect() (== Touch_AspectRatio() when no override).
+python3 - <<'PY'
+p="xash3d-fwgs/engine/client/input/in_touch.c"
+s=open(p).read()
+if "CS-Droid: native-shaped" not in s:
+    def rep(a,b):
+        global s
+        assert s.count(a)==1,(a,s.count(a))
+        s=s.replace(a,b)
+    rep("float grid_count_y = touch_grid_count.value * Touch_AspectRatio();",
+        "float grid_count_y = touch_grid_count.value * Touch_ShapeAspect(); // CS-Droid: native-shaped grid")
+    rep("SCRN_WIDTH( width ), SCRN_WIDTH( height ),",
+        "SCRN_WIDTH( width ), SCRN_WIDTH( height ) * ( Touch_AspectRatio() / Touch_ShapeAspect() ),")
+    rep("size / Touch_AspectRatio();", "size / Touch_ShapeAspect();")
+    rep("float x = 0.1f * (Touch_AspectRatio());", "float x = 0.1f * (Touch_ShapeAspect());")
+    open(p,"w").write(s)
+PY
+grep -c "Touch_ShapeAspect" xash3d-fwgs/engine/client/input/in_touch.c
