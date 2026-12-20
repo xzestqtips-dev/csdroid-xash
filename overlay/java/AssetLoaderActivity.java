@@ -36,7 +36,7 @@ import java.util.Set;
  */
 public class AssetLoaderActivity extends Activity {
 	// Change launch arguments here.
-	private static final String ARGS = "-console -log +sv_lan 1 +maxplayers 8 +map de_dust2";
+	private static final String ARGS = "-console -log -ref gles3compat +sv_lan 1 +maxplayers 8 +map de_dust2";
 	private static final String[] ROOTS = { "valve", "cstrike" };
 	// Never overwritten once they exist (player settings).
 	private static final Set<String> KEEP = new HashSet<>(Arrays.asList(
