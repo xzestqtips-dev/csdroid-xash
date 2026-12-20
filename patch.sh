@@ -873,9 +873,13 @@ grep -c "no slide animation" xash3d-fwgs/engine/client/console.c
 fi
 
 
-# score button: hold to show the scoreboard, keep moving
-sed -i 's|touch_addbutton "score" \("[^"]*"\) "scoreboard"|touch_addbutton "score" \1 "+showscores"|' $A/assets/touch.cfg
-grep -c '+showscores' $A/assets/touch.cfg
+# score button: hold to show the scoreboard, keep moving.
+# "scoreboard" opens a full-screen overlay that blocks the movement stick; "+showscores"
+# is held like +attack. Fix the shipped layouts, the presets and the client's built-in
+# default (the loader also fixes layouts already saved on the phone).
+sed -i 's|touch_addbutton "score" \("[^"]*"\) "scoreboard"|touch_addbutton "score" \1 "+showscores"|' $A/assets/touch.cfg $A/assets/touch_presets/*.cfg
+sed -i 's|"touch/gfx/score", "scoreboard"|"touch/gfx/score", "+showscores"|' $C/cl_dll/cdll_int.cpp
+grep -c '+showscores' $A/assets/touch.cfg $C/cl_dll/cdll_int.cpp || true
 
 # default: smooth scaling (no blocky pixels); texture defaults stay at engine stock
 sed -i 's/gl_fbo_nearest, "1"/gl_fbo_nearest, "0"/' xash3d-fwgs/ref/gl/gl_opengl.c
@@ -940,3 +944,73 @@ edit(C+"/3rdparty/mainui_cpp/menus/Crosshair.cpp",[
 PY
 grep -c "gHUD.m_iFOV <= 40" $C/cl_dll/ammo.cpp
 grep -c verysmall $C/cl_dll/ammo.cpp $C/3rdparty/mainui_cpp/menus/Crosshair.cpp
+
+# 26. viewmodel fov (cvar viewmodel_fov + slider in Options > Advanced)
+C="$C" python3 - <<'PY'
+import os,re
+C=os.environ["C"]
+def rep(p,pairs):
+    s=open(p).read()
+    for a,b in pairs:
+        assert s.count(a)==1,(p,a[:50])
+        s=s.replace(a,b,1)
+    open(p,"w").write(s)
+
+rep(C+"/cl_dll/hud.cpp",[
+ ('cl_righthand = CVAR_CREATE( "cl_righthand", "1", FCVAR_ARCHIVE );',
+  'cl_righthand = CVAR_CREATE( "cl_righthand", "1", FCVAR_ARCHIVE );\n\tCVAR_CREATE( "viewmodel_fov", "90", FCVAR_ARCHIVE );'),
+])
+
+p=C+"/cl_dll/StudioModelRenderer.cpp"
+s=open(p).read()
+helper='''
+// scale the viewmodel sideways around the eye: same look as a different FOV
+static void ApplyViewModelFov( float m[3][4] )
+{
+	float vmfov = gEngfuncs.pfnGetCvarFloat( "viewmodel_fov" );
+	float fov = (float)gHUD.m_iFOV;
+	if ( vmfov < 30.0f || vmfov > 150.0f || fov < 60.0f )
+		return;
+	float k = tanf( fov * 0.5f * 3.14159265f / 180.0f ) / tanf( vmfov * 0.5f * 3.14159265f / 180.0f );
+	if ( k > 0.999f && k < 1.001f )
+		return;
+	float eye[3], up[3], right[3], vpn[3];
+	IEngineStudio.GetViewInfo( eye, up, right, vpn );
+	float o[3] = { m[0][3] - eye[0], m[1][3] - eye[1], m[2][3] - eye[2] };
+	for ( int c = 0; c < 4; c++ )
+	{
+		float v[3];
+		if ( c < 3 ) { v[0] = m[0][c]; v[1] = m[1][c]; v[2] = m[2][c]; }
+		else { v[0] = o[0]; v[1] = o[1]; v[2] = o[2]; }
+		float r = right[0]*v[0] + right[1]*v[1] + right[2]*v[2];
+		float u = up[0]*v[0] + up[1]*v[1] + up[2]*v[2];
+		for ( int a = 0; a < 3; a++ )
+		{
+			v[a] += ( k - 1.0f ) * ( right[a] * r + up[a] * u );
+			m[a][c] = ( c < 3 ) ? v[a] : v[a] + eye[a];
+		}
+	}
+}
+
+'''
+pat=re.compile(r'\nvoid CStudioModelRenderer::StudioSetupBones\s*\(')
+assert len(pat.findall(s))==1
+s=pat.sub(lambda m:helper+m.group(0),s,1)
+a='ConcatTransforms((*m_protationmatrix), bonematrix, (*m_pbonetransform)[i]);'
+# the line appears in more than one function: patch the first one inside StudioSetupBones
+f=s.index('void CStudioModelRenderer::StudioSetupBones')
+i=s.index(a,f)
+assert 'bIsViewModel' in s[f:i]
+s=s[:i]+a+'\n\t\t\t\tif( bIsViewModel )\n\t\t\t\t\tApplyViewModelFov( (*m_pbonetransform)[i] );'+s[i+len(a):]
+open(p,"w").write(s)
+
+rep(C+"/3rdparty/mainui_cpp/menus/AdvancedControls.cpp",[
+ ('\tCMenuSlider\tsensitivity;\n','\tCMenuSlider\tsensitivity;\n\tCMenuSlider\tviewmodelFov;\n'),
+ ('\tsensitivity.LinkCvar( "sensitivity" );\n','\tsensitivity.LinkCvar( "sensitivity" );\n\tviewmodelFov.LinkCvar( "viewmodel_fov" );\n'),
+ ('\tsensitivity.WriteCvar();\n','\tsensitivity.WriteCvar();\n\tviewmodelFov.WriteCvar();\n'),
+ ('\tsensitivity.SetCoord( 72, 690 );\n','\tsensitivity.SetCoord( 72, 690 );\n\n\tviewmodelFov.szName = L( "Viewmodel FOV" );\n\tviewmodelFov.Setup( 60.0f, 120.0f, 1.0f );\n\tviewmodelFov.SetCoord( 480, 260 );\n'),
+ ('\tAddItem( sensitivity );\n','\tAddItem( sensitivity );\n\tAddItem( viewmodelFov );\n'),
+])
+PY
+grep -c viewmodel_fov $C/cl_dll/hud.cpp $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
+grep -c ApplyViewModelFov $C/cl_dll/StudioModelRenderer.cpp

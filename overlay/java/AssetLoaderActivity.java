@@ -167,6 +167,7 @@ public class AssetLoaderActivity extends Activity {
 				}
 			}
 
+			fixScoreButton(base);
 			int[] rr = readRes();
 			int fw = rr[0], fh = rr[1];
 			ui.post(() -> {
@@ -302,6 +303,29 @@ public class AssetLoaderActivity extends Activity {
 			byte[] buf = new byte[1 << 16];
 			int n;
 			while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+		}
+	}
+
+	/** Saved touch layouts still use the tap-to-open "scoreboard" overlay (a full-screen layer, so you
+	 *  cannot move while it is open). Turn the score button into a hold-to-show "+showscores". */
+	private static void fixScoreButton(File base) {
+		java.util.regex.Pattern pat = java.util.regex.Pattern.compile("(touch_addbutton\\s+\"score\"\\s+\"[^\"]*\"\\s+)\"scoreboard\"");
+		for (String r : ROOTS) {
+			File d = new File(base, r);
+			List<File> fs = new ArrayList<>();
+			fs.add(new File(d, "touch.cfg"));
+			for (String sub : new String[] { "touch_profiles", "touch_presets" }) {
+				File[] l = new File(d, sub).listFiles();
+				if (l != null) fs.addAll(Arrays.asList(l));
+			}
+			for (File f : fs) {
+				if (!f.isFile() || !f.getName().endsWith(".cfg")) continue;
+				try {
+					String t = readText(f);
+					String n = pat.matcher(t).replaceAll("$1\"+showscores\"");
+					if (!n.equals(t)) writeText(f, n + "\n");
+				} catch (Exception ignored) {}
+			}
 		}
 	}
 
