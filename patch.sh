@@ -597,3 +597,147 @@ assert n==1
 open(m+"Controls.cpp","w").write(s)
 edit("AdvancedControls.cpp",[("\tAddItem( inputDev );\n","")])
 PY
+
+# 18. stretch the chosen resolution over the whole screen, like CS 1.6 on a PC.
+# The surface stays at the device's NATIVE size (no Android bilinear stretch).
+# The engine is told its video size is the chosen one (e.g. 800x600): the 3D view,
+# HUD, menus and touch buttons are all drawn at that size into the engine's screen
+# render target, which is then blown up over the WHOLE window (no black bars)
+# with nearest-neighbour filtering (gl_fbo_nearest 1) or smooth (gl_fbo_nearest 0).
+# Java passes the chosen size as "-csdw W -csdh H" (0/absent = native, off).
+python3 - <<PY
+import re
+# --- engine: report the chosen size as the render size, keep window size native ---
+p="xash3d-fwgs/engine/platform/sdl2/vid_sdl2.c"
+s=open(p).read()
+if "-csdw" not in s:
+    a="\tVID_SetDisplayTransform( &render_w, &render_h );\n\tR_SaveVideoMode("
+    assert a in s
+    s=s.replace(a,"""\tVID_SetDisplayTransform( &render_w, &render_h );
+#if XASH_ANDROID
+\t// CS-Droid: chosen resolution (-csdw/-csdh) becomes the render size; window stays native
+\t{
+\t\tstatic int csd_w = -1, csd_h = 0;
+\t\tif( csd_w < 0 )
+\t\t{
+\t\t\tchar b[16];
+\t\t\tcsd_w = csd_h = 0;
+\t\t\tif( Sys_GetParmFromCmdLine( "-csdw", b )) csd_w = Q_atoi( b );
+\t\t\tif( Sys_GetParmFromCmdLine( "-csdh", b )) csd_h = Q_atoi( b );
+\t\t}
+\t\tif( csd_w >= 160 && csd_h >= 120 )
+\t\t{
+\t\t\tint cw = csd_w, ch = csd_h;
+\t\t\tif(( render_w < render_h ) != ( cw < ch ))
+\t\t\t{
+\t\t\t\tint t = cw;
+\t\t\t\tcw = ch;
+\t\t\t\tch = t;
+\t\t\t}
+\t\t\tif( cw <= render_w && ch <= render_h )
+\t\t\t{
+\t\t\t\trender_w = cw;
+\t\t\t\trender_h = ch;
+\t\t\t}
+\t\t}
+\t}
+#endif
+\tR_SaveVideoMode(""",1)
+    open(p,"w").write(s)
+
+# --- ref_gl: force the screen render target and present it over the whole window ---
+p="xash3d-fwgs/ref/gl/gl_opengl.c"
+s=open(p).read()
+s=s.replace('gl_fbo_nearest, "0"','gl_fbo_nearest, "1"',1)
+open(p,"w").write(s)
+
+p="xash3d-fwgs/ref/gl/gl_fbo.c"
+s=open(p).read()
+if "CSD_GetStretch" not in s:
+    a="/*\n================\nGL_CheckRenderTargets\n"
+    assert a in s
+    s=s.replace(a,"""// CS-Droid: when the engine renders at a smaller size than the real window,
+// give the real window size so the screen target can be stretched over all of it
+static qboolean CSD_GetStretch( int *dw, int *dh )
+{
+	int ww = (int)gEngfuncs.pfnGetCvarFloat( "width" );
+	int wh = (int)gEngfuncs.pfnGetCvarFloat( "height" );
+
+	if( tr.rotation & 1 )
+	{
+		int t = ww;
+		ww = wh;
+		wh = t;
+	}
+
+	if( ww <= 0 || wh <= 0 || gpGlobals->width <= 0 || gpGlobals->height <= 0 )
+		return false;
+
+	if( ww == gpGlobals->width && wh == gpGlobals->height )
+		return false;
+
+	*dw = ww;
+	*dh = wh;
+	return true;
+}
+
+"""+a,1)
+    a="\tif( !wanted || !GL_Support( GL_FRAMEBUFFER_OBJECT_EXT ))\n\t{\n\t\tGL_FreeRenderTargets();"
+    assert a in s
+    s=s.replace(a,"\t{\n\t\tint csd_dw, csd_dh;\n\t\tif( CSD_GetStretch( &csd_dw, &csd_dh ))\n\t\t\twanted = true;\n\t}\n\n"+a,1)
+    a="""	if( GL_Support( GL_FRAMEBUFFER_BLIT_EXT ))
+	{
+		GL_BlitTarget( screen, 0, tr.offset_x, tr.offset_y, screen->width, screen->height, GL_NEAREST );
+		pglBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	}
+	else
+	{
+		pglBindFramebuffer( GL_FRAMEBUFFER, 0 );
+		GL_DrawTargetQuad( screen, tr.offset_x, tr.offset_y, screen->width, screen->height, GL_NEAREST );
+	}"""
+    assert a in s
+    s=s.replace(a,"""	int dx = tr.offset_x, dy = tr.offset_y, dw = screen->width, dh = screen->height;
+	GLint filter = GL_NEAREST;
+
+	if( CSD_GetStretch( &dw, &dh ))
+	{
+		dx = dy = 0;
+		filter = gl_fbo_nearest.value ? GL_NEAREST : GL_LINEAR;
+	}
+
+	if( GL_Support( GL_FRAMEBUFFER_BLIT_EXT ))
+	{
+		GL_BlitTarget( screen, 0, dx, dy, dw, dh, filter );
+		pglBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	}
+	else
+	{
+		pglBindFramebuffer( GL_FRAMEBUFFER, 0 );
+		GL_DrawTargetQuad( screen, dx, dy, dw, dh, filter );
+	}""",1)
+    open(p,"w").write(s)
+
+# --- Java: native-size surface; pass chosen size as -csdw/-csdh (+ native touch aspect) ---
+p="$E/app/src/main/java/su/xash/engine/XashActivity.java"
+s=open(p).read()
+a="mSurface.getHolder().setFixedSize(fw, fh);"
+if a in s:
+    s=s.replace(a,"// stretch mode: the surface stays at native size, the engine renders at fw x fh and stretches it",1)
+for a in ['argv += " +set touch_native_aspect " + na;',
+          'argv += " +set csd_scene_w " + cfw + " +set csd_scene_h " + cfh;']:
+    if a in s:
+        s=s.replace(a,'argv += " +set touch_native_aspect " + na + " -csdw " + cfw + " -csdh " + cfh;',1)
+        break
+assert "-csdw" in s and "setFixedSize(fw, fh)" not in s
+open(p,"w").write(s)
+
+# --- menu: the size boxes show the engine's render size (vid_width/vid_height) ---
+p="$C/3rdparty/mainui_cpp/menus/VideoModes.cpp"
+s=open(p).read()
+s=re.sub(r'\(int\)\( EngFuncs::GetCvarFloat\( "csd_scene_([wh])" \) >= 64 \? EngFuncs::GetCvarFloat\( "csd_scene_[wh]" \) : EngFuncs::GetCvarFloat\( "(width|height)" \)\)',
+         lambda m: '(int)EngFuncs::GetCvarFloat( "%s" )' % ("vid_width" if m.group(1)=="w" else "vid_height"), s)
+s=s.replace('GetCvarFloat( "width" )','GetCvarFloat( "vid_width" )').replace('GetCvarFloat( "height" )','GetCvarFloat( "vid_height" )')
+open(p,"w").write(s)
+PY
+grep -c "csdw" xash3d-fwgs/engine/platform/sdl2/vid_sdl2.c $E/app/src/main/java/su/xash/engine/XashActivity.java
+grep -c CSD_GetStretch xash3d-fwgs/ref/gl/gl_fbo.c
