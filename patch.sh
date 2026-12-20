@@ -872,3 +872,7 @@ grep -c "TTT_PERIOD.*1.0f" $C/3rdparty/mainui_cpp/controls/PicButton.h
 grep -c "no slide animation" xash3d-fwgs/engine/client/console.c
 fi
 
+
+# score button: hold to show the scoreboard, keep moving
+sed -i 's|touch_addbutton "score" \("[^"]*"\) "scoreboard"|touch_addbutton "score" \1 "+showscores"|' $A/assets/touch.cfg
+grep -c '+showscores' $A/assets/touch.cfg
