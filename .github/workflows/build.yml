@@ -57,6 +57,8 @@ jobs:
         with:
           key: ccache-${{ matrix.abi }}-ndk${{ env.NDK_VER }}
           max-size: 600M
+      - name: ffmpeg
+        run: sudo apt-get install -y ffmpeg >/dev/null
       - name: Patch
         run: cp -r kit/overlay . && cp kit/patch.sh . && bash patch.sh
       - name: Build only ${{ matrix.abi }}
