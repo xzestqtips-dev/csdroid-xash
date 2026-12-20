@@ -887,7 +887,7 @@ grep -c 'gl_fbo_nearest, "0"' xash3d-fwgs/ref/gl/gl_opengl.c
 # 20. headshot sound as an in-game setting (Options > Advanced): cl_headshotsound
 # plays misc/headshot.wav when you get a headshot kill (never on other players' kills)
 mkdir -p $A/assets/cstrike/sound/misc
-ffmpeg -y -loglevel error -i overlay/headshot.mp3 -ac 1 -ar 22050 -c:a pcm_s16le $A/assets/cstrike/sound/misc/headshot.wav
+cp overlay/headshot.wav $A/assets/cstrike/sound/misc/headshot.wav
 C="$C" python3 - <<'PY'
 import os
 C=os.environ["C"]
