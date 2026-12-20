@@ -835,3 +835,40 @@ if "csd_vsync" not in s:
 PY
 grep -c csd_late xash3d-fwgs/engine/common/host.c xash3d-fwgs/engine/common/con_utils.c
 grep -c csd_vsync xash3d-fwgs/engine/platform/sdl2/vid_sdl2.c
+
+# 18. no animations: menu window/banner transitions, button fade-out and the sliding
+# console are all instant. Set NO_ANIM=0 when running this script to keep them.
+if [ "${NO_ANIM:-1}" = "1" ]; then
+C="$C" python3 - <<'PY'
+import os
+C=os.environ["C"]
+M=C+"/3rdparty/mainui_cpp/controls/"
+
+# menu open/close + banner slide: 200 ms -> 1 ms
+p=M+"PicButton.h"
+s=open(p).read()
+old="#define TTT_PERIOD\t\t200.0f"
+if old in s:
+    open(p,"w").write(s.replace(old,"#define TTT_PERIOD\t\t1.0f",1))
+
+# button highlight fade-out after the cursor leaves
+p=M+"PicButton.cpp"
+s=open(p).read()
+old="int a = (512 - (uiStatic.realTime - m_iLastFocusTime)) >> 1;"
+assert old in s
+open(p,"w").write(s.replace(old,"int a = 0; // CS-Droid: no fade-out",1))
+
+# console: appear/disappear at once instead of scrolling
+p="xash3d-fwgs/engine/client/console.c"
+s=open(p).read()
+old="\tcon.showlines = Con_DestHeight();\n\n\tfloat lines_per_frame"
+if old in s:
+    s=s.replace(old,"\tcon.showlines = Con_DestHeight();\n\tcon.vislines = con.showlines; // CS-Droid: no slide animation\n\n\tfloat lines_per_frame",1)
+    open(p,"w").write(s)
+else:
+    assert "no slide animation" in s
+PY
+grep -c "TTT_PERIOD.*1.0f" $C/3rdparty/mainui_cpp/controls/PicButton.h
+grep -c "no slide animation" xash3d-fwgs/engine/client/console.c
+fi
+
