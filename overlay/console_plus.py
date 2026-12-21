@@ -84,9 +84,13 @@ if "Con_RunCvarChain" not in s:
 """)
     open(p, "w").write(s)
 
-# ---- transparency and CS 1.6-style autocomplete (needs steam_console.py first) ----
+# ---- transparency and CS 1.6-style autocomplete ----
+# Only for the Steam-styled console (steam_console.py). On the game's own console
+# this part is skipped and only the cvar chaining above is applied.
 s = open(p).read()
-if "con_alpha" not in s:
+if "Con_Steam" not in s:
+    print("console plus: stock console, skipping Steam-only transparency/autocomplete")
+elif "con_alpha" not in s:
     rep('static CVAR_DEFINE_AUTO( con_clipboard,',
         'static CVAR_DEFINE_AUTO( con_alpha, "0.6", FCVAR_ARCHIVE, "console window opacity, 0.2 - 1" );\n'
         'static CVAR_DEFINE_AUTO( con_clipboard,')
