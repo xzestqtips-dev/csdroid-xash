@@ -7,8 +7,25 @@ D = C + "3rdparty/ReGameDLL_CS/regamedll/dlls/"
 CODE = r'''// CS-Droid practice aimbot (host only, bot targets only)
 cvar_t csd_aimbot = { "csd_aimbot", "0", 0, 0.0f, nullptr };
 
+// head bone of the player model, or an estimate if the bone looks wrong
+static Vector CSD_HeadPos(CBasePlayer *p)
+{
+	Vector bone, ang;
+	GET_BONE_POSITION(p->edict(), 8, bone, ang);
+	bone.z += 3.0f;
+
+	const float up = bone.z - p->pev->origin.z;
+	if ((bone - p->pev->origin).Length2D() < 24.0f && up > 8.0f && up < 40.0f)
+		return bone;
+
+	return p->pev->origin + Vector(0, 0, (p->pev->flags & FL_DUCKING) ? 14.0f : 27.0f);
+}
+
 static void CSD_Aimbot(CBasePlayer *me)
 {
+	static Vector aim;
+	static float lastHealth = 0.0f, hurtUntil = 0.0f;
+	static int hurtBy = 0;
 	static int target = 0;
 	static float ready = 0.0f;
 
@@ -18,7 +35,33 @@ static void CSD_Aimbot(CBasePlayer *me)
 	if (csd_aimbot.value <= 0.0f || !me->IsAlive())
 	{
 		target = 0;
+		hurtBy = 0;
+		lastHealth = 0.0f;
 		return;
+	}
+
+	// remember which enemy bot just damaged us
+	if (me->pev->health < lastHealth && me->pev->dmg_inflictor)
+	{
+		CBaseEntity *from = CBaseEntity::Instance(me->pev->dmg_inflictor);
+		if (from && from->IsPlayer() && (from->pev->flags & FL_FAKECLIENT)
+			&& CSGameRules()->PlayerRelationship(me, static_cast<CBasePlayer *>(from)) != GR_TEAMMATE)
+		{
+			hurtBy = from->entindex();
+			hurtUntil = gpGlobals->time + 2.0f;
+		}
+	}
+	lastHealth = me->pev->health;
+
+	// an empty gun reloads, instead of holding the trigger
+	CBasePlayerWeapon *gun = static_cast<CBasePlayerWeapon *>(me->m_pActiveItem);
+	if (gun && gun->iItemSlot() != PRIMARY_WEAPON_SLOT && gun->iItemSlot() != PISTOL_SLOT)
+		gun = nullptr;
+
+	if (gun && gun->m_iClip == 0)
+	{
+		me->pev->button &= ~IN_ATTACK;
+		me->pev->button |= IN_RELOAD;
 	}
 
 	const Vector eyes = me->pev->origin + me->pev->view_ofs;
@@ -35,12 +78,12 @@ static void CSD_Aimbot(CBasePlayer *me)
 		if (CSGameRules()->PlayerRelationship(me, p) == GR_TEAMMATE)
 			continue;
 
-		const Vector head = p->pev->origin + p->pev->view_ofs;
+		const Vector head = CSD_HeadPos(p);
 		const Vector delta = head - eyes;
 
 		// only enemies in front (90 degrees either side)
 		UTIL_MakeVectors(me->pev->v_angle);
-		if (DotProduct(delta, gpGlobals->v_forward) <= 0.0f)
+		if (DotProduct(delta, gpGlobals->v_forward) <= 0.0f && i != hurtBy)
 			continue;
 
 		TraceResult tr;
@@ -56,6 +99,15 @@ static void CSD_Aimbot(CBasePlayer *me)
 		}
 	}
 
+	// nobody visible: turn towards whoever damaged us, without shooting
+	const bool visible = best != nullptr;
+	if (!best && hurtBy && gpGlobals->time < hurtUntil)
+	{
+		best = UTIL_PlayerByIndex(hurtBy);
+		if (best && !best->IsAlive())
+			best = nullptr;
+	}
+
 	if (!best)
 	{
 		target = 0;
@@ -67,12 +119,16 @@ static void CSD_Aimbot(CBasePlayer *me)
 	{
 		target = best->entindex();
 		ready = gpGlobals->time + RANDOM_FLOAT(0.4f, 0.6f);
+		aim = me->pev->v_angle;
 	}
 
 	if (gpGlobals->time < ready)
+	{
+		aim = me->pev->v_angle;
 		return;
+	}
 
-	const Vector ang = UTIL_VecToAngles(best->pev->origin + best->pev->view_ofs - eyes);
+	const Vector ang = UTIL_VecToAngles(CSD_HeadPos(best) - eyes);
 
 	// view pitch is positive downwards; take off recoil so shots stay on the head
 	float pitch = -ang.x;
@@ -81,33 +137,29 @@ static void CSD_Aimbot(CBasePlayer *me)
 	pitch -= me->pev->punchangle.x;
 	const float yaw = ang.y - me->pev->punchangle.y;
 
-	float dp = pitch - me->pev->v_angle.x;
-	float dy = yaw - me->pev->v_angle.y;
+	float dp = pitch - aim.x;
+	float dy = yaw - aim.y;
 	while (dp > 180.0f) dp -= 360.0f;
 	while (dp < -180.0f) dp += 360.0f;
 	while (dy > 180.0f) dy -= 360.0f;
 	while (dy < -180.0f) dy += 360.0f;
 
-	// ease in: cover a share of the remaining angle each frame
+	// turn quickly, then lock exactly on the head
 	float k = gpGlobals->frametime * 20.0f;
-	if (k > 1.0f)
+	if (k > 1.0f || (Q_fabs(dp) < 5.0f && Q_fabs(dy) < 5.0f))
 		k = 1.0f;
 
-	Vector view = me->pev->v_angle;
-	view.x += dp * k;
-	view.y += dy * k;
-	view.z = 0.0f;
+	aim.x += dp * k;
+	aim.y += dy * k;
+	aim.z = 0.0f;
+	const Vector view = aim;
 
 	me->pev->v_angle = view;
 	me->pev->angles = view;
 	me->pev->fixangle = 1;
 
-	// auto fire once on the head, guns only
-	CBasePlayerWeapon *gun = static_cast<CBasePlayerWeapon *>(me->m_pActiveItem);
-	if (!gun || (gun->iItemSlot() != PRIMARY_WEAPON_SLOT && gun->iItemSlot() != PISTOL_SLOT))
-		return;
-
-	if (Q_fabs(dp * (1.0f - k)) > 2.0f || Q_fabs(dy * (1.0f - k)) > 2.0f)
+	// auto fire once locked on a visible head
+	if (!visible || !gun || gun->m_iClip == 0 || k < 1.0f)
 		return;
 
 	// pistols fire once per press, so let go after each shot
@@ -122,8 +174,8 @@ static void CSD_Aimbot(CBasePlayer *me)
 p = D + "player.cpp"
 s = open(p, newline="").read()
 if "CSD_Aimbot" not in s:
-    a = "void EXT_FUNC CBasePlayer::__API_HOOK(PreThink)()"
-    i = s.index("LINK_HOOK_CLASS_VOID_CHAIN2(CBasePlayer, PreThink)")
+    a = "void EXT_FUNC CBasePlayer::__API_HOOK(PostThink)()"
+    i = s.index("LINK_HOOK_CLASS_VOID_CHAIN2(CBasePlayer, PostThink)")
     s = s[:i] + CODE.replace("\n", "\r\n") + s[i:]
     j = s.index("{", s.index(a)) + 1
     s = s[:j] + "\r\n\tCSD_Aimbot(this);\r\n" + s[j:]
