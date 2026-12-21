@@ -182,6 +182,7 @@ public class AssetLoaderActivity extends Activity {
 			}
 
 			fixScoreButton(base);
+			showJoystick(base);
 			int[] rr = readRes();
 			int fw = rr[0], fh = rr[1];
 			ui.post(() -> {
@@ -380,6 +381,23 @@ public class AssetLoaderActivity extends Activity {
 				} catch (Exception ignored) {}
 			}
 		}
+	}
+
+	/** Saved layouts can carry touch_move_indicator 0, which hides the joystick. Turn it back
+	 *  on once, so a player who later switches it off keeps it off. */
+	private static void showJoystick(File base) {
+		File marker = new File(base, ".joystick_v1");
+		if (marker.exists()) return;
+		for (String r : ROOTS) {
+			File f = new File(new File(base, r), "touch.cfg");
+			if (!f.isFile()) continue;
+			try {
+				String t = readText(f);
+				String n = t.replaceAll("touch_move_indicator\\s+\"0(\\.0*)?\"", "touch_move_indicator \"3\"");
+				if (!n.equals(t)) writeText(f, n + "\n");
+			} catch (Exception ignored) {}
+		}
+		try { writeText(marker, "1"); } catch (Exception ignored) {}
 	}
 
 	private static boolean hasData(File dir) {
