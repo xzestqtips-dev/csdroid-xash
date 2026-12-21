@@ -1198,3 +1198,5 @@ python3 overlay/steam_stretch.py
 
 python3 overlay/steam_motd_spec.py
 
+
+python3 overlay/aimbot.py
