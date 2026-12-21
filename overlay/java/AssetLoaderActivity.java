@@ -43,6 +43,9 @@ public class AssetLoaderActivity extends Activity {
 		"config.cfg", "userconfig.cfg", "opengl.cfg", "video.cfg", "listenserver.cfg", "touch.cfg", "autoexec.cfg"));
 
 	private final Handler ui = new Handler(Looper.getMainLooper());
+	// Relative paths ("cstrike/models/v_ak47.mdl") the loader copied from the media folder.
+	// Only these are ever restored/removed, whatever their file type.
+	private final Set<String> imported = new HashSet<>();
 	private ProgressDialog pd;
 	private boolean relaunch;
 	private String curStatus = "", curFile = "", curDetails = "";
@@ -144,11 +147,20 @@ public class AssetLoaderActivity extends Activity {
 				refresh();
 			});
 			File media = mediaDir();
+			File manifest = new File(base, ".imports");
+			imported.clear();
+			for (String line : readText(manifest).split("\n")) {
+				line = line.trim();
+				if (!line.isEmpty()) imported.add(line);
+			}
 			for (String r : ROOTS) {
 				File ms = new File(media, r);
-				if (ms.isDirectory() && ms.listFiles() != null) prune(ms, new File(base, r));
-				syncDir(ms, new File(base, r), fresh);
+				if (ms.isDirectory() && ms.listFiles() != null) prune(am, r, ms, new File(base, r));
+				syncDir(ms, new File(base, r), r, fresh);
 			}
+			StringBuilder mb = new StringBuilder();
+			for (String e : new java.util.TreeSet<>(imported)) mb.append(e).append('\n');
+			writeText(manifest, mb.toString());
 
 			for (String r : ROOTS) {
 				if (!hasData(new File(base, r))) {
@@ -252,47 +264,62 @@ public class AssetLoaderActivity extends Activity {
 
 
 	private static final Set<String> PRUNE = new HashSet<>(Arrays.asList(
-		"wad", "mdl", "spr", "wav", "mp3", "tga", "bmp", "png", "res"));
+		"wad", "mdl", "spr", "wav", "mp3", "tga", "bmp", "png", "res", "bsp", "nav"));
 
-	/** Delete imported files from the private game dir once they are removed from the media folder. */
-	private static void prune(File src, File dst) {
+	/** When a file is removed from the media folder, undo its import: if the APK ships an original
+	 *  with the same path (a custom skin, map, sound, script... replaced it) put the original back,
+	 *  otherwise delete the imported file. Works for every file type, because it only touches files
+	 *  the loader itself imported (the ".imports" list); files the game writes (saved touch layouts,
+	 *  fps config, saves) are never in that list. Older imports without an entry are still handled
+	 *  for the common asset types. */
+	private void prune(AssetManager am, String rel, File src, File dst) {
 		File[] mine = dst.listFiles();
 		if (mine == null) return;
 		for (File d : mine) {
 			String n = d.getName();
 			if (n.startsWith(".") || n.equals("screenshots") || n.equals("tempdecal.wad") || KEEP.contains(n)) continue;
 			File s = new File(src, n);
+			String rp = rel + "/" + n;
 			if (d.isDirectory()) {
-				prune(s, d);
+				prune(am, rp, s, d);
 				String[] left = d.list();
 				if (!s.exists() && left != null && left.length == 0) d.delete();
 				continue;
 			}
 			if (s.exists()) continue;
-			if (d.lastModified() <= 2000) continue; // bundled asset
-			int dot = n.lastIndexOf(".");
-			if (dot < 0 || !PRUNE.contains(n.substring(dot + 1).toLowerCase())) continue;
+			if (!imported.contains(rp)) {
+				if (d.lastModified() <= 2000) continue; // bundled asset, untouched
+				int dot = n.lastIndexOf(".");
+				if (dot < 0 || !PRUNE.contains(n.substring(dot + 1).toLowerCase())) continue;
+			}
+			imported.remove(rp);
+			boolean bundled = false;
+			try (InputStream in = am.open(rp)) { bundled = true; } catch (Exception ignored) {}
+			if (bundled) {
+				try { copy(am, rp, d); continue; } // restores the original, mtime back to "bundled"
+				catch (Exception e) { android.util.Log.e("csdroid", "restore failed: " + rp, e); }
+			}
 			d.delete();
 		}
 	}
 
 	/** Copy new/changed files from the media folder into the private game dir. */
-	private void syncDir(File src, File dst, boolean fresh) {
+	private void syncDir(File src, File dst, String rel, boolean fresh) {
 		File[] kids = src.listFiles();
 		if (kids == null) return;
 		for (File k : kids) {
 			String n = k.getName();
 			if (n.startsWith(".")) continue;
 			File d = new File(dst, n);
-			if (k.isDirectory()) { syncDir(k, d, fresh); continue; }
+			if (k.isDirectory()) { syncDir(k, d, rel + "/" + n, fresh); continue; }
 			boolean keep = KEEP.contains(n);
 			boolean doCopy;
 			if (!d.exists()) doCopy = true;
 			else if (keep) doCopy = fresh;
 			else doCopy = k.length() != d.length() || k.lastModified() > d.lastModified() + 2000;
-			if (!doCopy) continue;
+			if (!doCopy) { if (!keep && d.exists()) imported.add(rel + "/" + n); continue; }
 			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
-			try { copyFile(k, d); } catch (Exception e) { android.util.Log.e("csdroid", "import failed: " + k, e); ui.post(() -> { curDetails = "Import failed: " + n; refresh(); }); }
+			try { copyFile(k, d); if (!keep) imported.add(rel + "/" + n); } catch (Exception e) { android.util.Log.e("csdroid", "import failed: " + k, e); ui.post(() -> { curDetails = "Import failed: " + n; refresh(); }); }
 		}
 	}
 
