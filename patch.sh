@@ -1203,10 +1203,7 @@ python3 overlay/aimbot.py
 # run every line of a multi-line paste in the console
 python3 overlay/console_multiline.py
 
-# make default_fov actually change the view
-python3 overlay/default_fov.py
-
-# class menu vanished behind the 3D model at custom resolutions
+# class menu at custom resolutions, and default_fov
 python3 overlay/model_preview.py
 
 bash overlay/no_version.sh
