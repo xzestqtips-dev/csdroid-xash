@@ -1085,3 +1085,33 @@ s=s.replace(g,"\t\tcase SDL_WINDOWEVENT_FOCUS_GAINED:\n\t\t\tSDLash_ActiveEvent(
 open(p,"w").write(s)
 PY
 grep -c "CSD_AutoPause" xash3d-fwgs/engine/platform/sdl2/host_sdl2.c
+
+# 29. declared as a game + link-time optimisation.
+# - android:isGame / appCategory=game lets Android's Game Mode manage the app
+#   (power and performance profiles on newer phones).
+# - engine libs are built with the engine's own --enable-lto option (the client libs
+#   get -flto=thin in overlay/cs16lib/build.gradle.kts). Debug info is already stripped
+#   from the packaged .so files (step 9). To turn LTO off, delete the second block here
+#   and the -flto=thin flags in overlay/cs16lib/build.gradle.kts.
+python3 - <<PY
+p="$A/AndroidManifest.xml"
+s=open(p).read()
+if 'android:isGame' not in s:
+    s=s.replace('<application','<application android:isGame="true"',1)
+if 'android:appCategory' not in s:
+    s=s.replace('<application','<application android:appCategory="game"',1)
+open(p,'w').write(s)
+PY
+grep -c 'android:isGame' $A/AndroidManifest.xml
+grep -c 'android:appCategory' $A/AndroidManifest.xml
+
+python3 - <<PY
+p="xash3d-fwgs/scripts/configure-ninja.py"
+s=open(p).read()
+a='"--skip-sdl2-sanity-check", "--enable-bundled-deps"]'
+assert a in s
+if '"--enable-lto"' not in s:
+    s=s.replace(a,'"--skip-sdl2-sanity-check", "--enable-bundled-deps", "--enable-lto"]',1)
+open(p,"w").write(s)
+PY
+grep -c 'enable-lto' xash3d-fwgs/scripts/configure-ninja.py

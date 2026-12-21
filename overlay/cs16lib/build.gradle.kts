@@ -8,9 +8,9 @@ android {
 		minSdk = 21
 		ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
 		externalNativeBuild { cmake {
-			arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--gc-sections -Wl,--icf=safe")
-			cFlags += listOf("-ffunction-sections", "-fdata-sections")
-			cppFlags += listOf("-ffunction-sections", "-fdata-sections")
+			arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--gc-sections -Wl,--icf=safe -flto=thin")
+			cFlags += listOf("-ffunction-sections", "-fdata-sections", "-flto=thin")
+			cppFlags += listOf("-ffunction-sections", "-fdata-sections", "-flto=thin")
 		} }
 	}
 	externalNativeBuild {
