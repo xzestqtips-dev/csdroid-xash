@@ -5,6 +5,7 @@
 static int   csd_ut_multi[MAX_PLAYERS + 1], csd_ut_spree[MAX_PLAYERS + 1];
 static float csd_ut_until[MAX_PLAYERS + 1];
 static bool  csd_ut_first = true, csd_ut_joined = false;
+static bool  csd_ut_mine = false; // the death being handled was caused by the local player
 
 struct csd_ut_line { char text[96]; float until; int r, g, b, row; };
 static csd_ut_line csd_ut_hud[8];
@@ -47,10 +48,10 @@ static void CSD_UT_Play( const char *name )
 	PlaySound( path, 1.0f );
 }
 
-// HUD text for the player who did it, a chat line for everyone else, sound for all
+// only for deaths the local player caused: HUD text or chat line, plus the sound
 static void CSD_UT_Announce( int who, int row, const char *hud, const char *chat, const char *snd, int r, int g, int b )
 {
-	if( !CSD_UT_On( ))
+	if( !CSD_UT_On( ) || !csd_ut_mine )
 		return;
 
 	if( g_PlayerInfoList[who].thisplayer )
@@ -72,6 +73,9 @@ static void CSD_UT_Death( int killer, int victim, int headshot, const char *weap
 		return;
 	if( killer < 1 || killer > MAX_PLAYERS )
 		killer = victim;
+
+	// other players' kills are still counted (first blood, sprees), just not announced
+	csd_ut_mine = g_PlayerInfoList[killer].thisplayer != 0;
 
 	const bool self = killer == victim;
 	const char *k = g_PlayerInfoList[killer].name ? g_PlayerInfoList[killer].name : "";
