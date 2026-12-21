@@ -46,6 +46,7 @@ public class AssetLoaderActivity extends Activity {
 	// Relative paths ("cstrike/models/v_ak47.mdl") the loader copied from the media folder.
 	// Only these are ever restored/removed, whatever their file type.
 	private final Set<String> imported = new HashSet<>();
+	private final java.util.Map<String, java.util.Map<String, String>> listings = new java.util.HashMap<>();
 	private ProgressDialog pd;
 	private boolean relaunch;
 	private String curStatus = "", curFile = "", curDetails = "";
@@ -111,6 +112,7 @@ public class AssetLoaderActivity extends Activity {
 
 	private void run() {
 		try {
+			listings.clear(); // the media folder may have changed since the last run
 			File base = baseDir();
 			// one-time: drop old saved video settings so the new defaults apply
 			File dv = new File(base, ".defaults_v1");
@@ -268,12 +270,22 @@ public class AssetLoaderActivity extends Activity {
 
 	/** The child of dir with this name, ignoring case, so "Models/Player" from a skin pack goes
 	 *  into the game's "models/player" instead of creating a second folder beside it. */
-	private static File child(File dir, String name) {
-		File exact = new File(dir, name);
-		if (exact.exists()) return exact;
-		String[] all = dir.list();
-		if (all != null) for (String x : all) if (x.equalsIgnoreCase(name)) return new File(dir, x);
-		return exact;
+	private File child(File dir, String name) {
+		String real = listing(dir).get(name.toLowerCase(Locale.ROOT));
+		return new File(dir, real != null ? real : name);
+	}
+
+	/** Lower-case name to real name. Each folder is read once per launch: listing the media
+	 *  folder is slow, and doing it for every file made the check take far too long. */
+	private java.util.Map<String, String> listing(File dir) {
+		java.util.Map<String, String> m = listings.get(dir.getPath());
+		if (m == null) {
+			m = new java.util.HashMap<>();
+			String[] all = dir.list();
+			if (all != null) for (String x : all) m.put(x.toLowerCase(Locale.ROOT), x);
+			listings.put(dir.getPath(), m);
+		}
+		return m;
 	}
 
 	/** When a file is removed from the media folder, undo its import: if the APK ships an original
@@ -288,17 +300,19 @@ public class AssetLoaderActivity extends Activity {
 		for (File d : mine) {
 			String n = d.getName();
 			if (n.startsWith(".") || n.equals("screenshots") || n.equals("tempdecal.wad") || KEEP.contains(n)) continue;
-			File s = child(src, n);
 			String rp = rel + "/" + n;
 			if (d.isDirectory()) {
+				File s = child(src, n);
 				prune(am, rp, s, d);
 				String[] left = d.list();
 				if (!s.exists() && left != null && left.length == 0) d.delete();
 				continue;
 			}
-			if (s.exists()) continue;
-			if (!imported.contains(rp)) {
-				if (d.lastModified() <= 2000) continue; // bundled asset, untouched
+			boolean known = imported.contains(rp);
+			// bundled asset, untouched: nothing to undo, so don't look it up
+			if (!known && d.lastModified() <= 2000) continue;
+			if (listing(src).containsKey(n.toLowerCase(Locale.ROOT))) continue;
+			if (!known) {
 				int dot = n.lastIndexOf(".");
 				if (dot < 0 || !PRUNE.contains(n.substring(dot + 1).toLowerCase())) continue;
 			}
@@ -322,6 +336,7 @@ public class AssetLoaderActivity extends Activity {
 			if (n.startsWith(".")) continue;
 			File d = child(dst, n);
 			String rn = d.getName();
+			listing(dst).put(rn.toLowerCase(Locale.ROOT), rn);
 			if (k.isDirectory()) { syncDir(k, d, rel + "/" + rn, fresh); continue; }
 			boolean keep = KEEP.contains(n);
 			boolean doCopy;
