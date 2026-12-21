@@ -1184,3 +1184,4 @@ edit("/3rdparty/mainui_cpp/menus/AdvancedControls.cpp",[
 PY
 grep -c CSD_UT_ $C/cl_dll/death.cpp $C/cl_dll/hud_msg.cpp
 grep -c cl_utsounds $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
+bash overlay/update.sh

@@ -266,6 +266,16 @@ public class AssetLoaderActivity extends Activity {
 	private static final Set<String> PRUNE = new HashSet<>(Arrays.asList(
 		"wad", "mdl", "spr", "wav", "mp3", "tga", "bmp", "png", "res", "bsp", "nav"));
 
+	/** The child of dir with this name, ignoring case, so "Models/Player" from a skin pack goes
+	 *  into the game's "models/player" instead of creating a second folder beside it. */
+	private static File child(File dir, String name) {
+		File exact = new File(dir, name);
+		if (exact.exists()) return exact;
+		String[] all = dir.list();
+		if (all != null) for (String x : all) if (x.equalsIgnoreCase(name)) return new File(dir, x);
+		return exact;
+	}
+
 	/** When a file is removed from the media folder, undo its import: if the APK ships an original
 	 *  with the same path (a custom skin, map, sound, script... replaced it) put the original back,
 	 *  otherwise delete the imported file. Works for every file type, because it only touches files
@@ -278,7 +288,7 @@ public class AssetLoaderActivity extends Activity {
 		for (File d : mine) {
 			String n = d.getName();
 			if (n.startsWith(".") || n.equals("screenshots") || n.equals("tempdecal.wad") || KEEP.contains(n)) continue;
-			File s = new File(src, n);
+			File s = child(src, n);
 			String rp = rel + "/" + n;
 			if (d.isDirectory()) {
 				prune(am, rp, s, d);
@@ -310,16 +320,17 @@ public class AssetLoaderActivity extends Activity {
 		for (File k : kids) {
 			String n = k.getName();
 			if (n.startsWith(".")) continue;
-			File d = new File(dst, n);
-			if (k.isDirectory()) { syncDir(k, d, rel + "/" + n, fresh); continue; }
+			File d = child(dst, n);
+			String rn = d.getName();
+			if (k.isDirectory()) { syncDir(k, d, rel + "/" + rn, fresh); continue; }
 			boolean keep = KEEP.contains(n);
 			boolean doCopy;
 			if (!d.exists()) doCopy = true;
 			else if (keep) doCopy = fresh;
 			else doCopy = k.length() != d.length() || k.lastModified() > d.lastModified() + 2000;
-			if (!doCopy) { if (!keep && d.exists()) imported.add(rel + "/" + n); continue; }
+			if (!doCopy) { if (!keep && d.exists()) imported.add(rel + "/" + rn); continue; }
 			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
-			try { copyFile(k, d); if (!keep) imported.add(rel + "/" + n); } catch (Exception e) { android.util.Log.e("csdroid", "import failed: " + k, e); ui.post(() -> { curDetails = "Import failed: " + n; refresh(); }); }
+			try { copyFile(k, d); if (!keep) imported.add(rel + "/" + rn); } catch (Exception e) { android.util.Log.e("csdroid", "import failed: " + k, e); ui.post(() -> { curDetails = "Import failed: " + n; refresh(); }); }
 		}
 	}
 
