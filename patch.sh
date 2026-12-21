@@ -1195,7 +1195,6 @@ python3 overlay/steam_stretch.py
 
 # touch buttons in their own pass at the device's native resolution
 # (needs the stretch step above and steam_stretch.py)
-python3 overlay/native_touch.py
 
 python3 overlay/steam_motd_spec.py
 
