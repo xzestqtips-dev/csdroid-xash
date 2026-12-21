@@ -25,7 +25,7 @@ const int TAB_W = 82;
 // OPT_KBUTTON: a +mlook / +jlook state. OPT_BOOST: raises the mic auto-gain limit
 // OPT_WINDOW: ticked when the "fullscreen" cvar is 0. OPT_CONSOLE: runs ui_allowconsole (the engine can only turn it on)
 enum { OPT_CHECK, OPT_INVERT, OPT_SLIDER, OPT_KBUTTON, OPT_OFF, OPT_WINDOW, OPT_CONSOLE }; // OPT_OFF: shown like Steam, but nothing on this platform to change
-struct Opt { int tab, type; const char *label, *cvar; int x, y, w; float lo, hi; bool num = false; };
+struct Opt { int tab, type; const char *label, *cvar; int x, y, w; float lo, hi; bool num; };
 const Opt kOpts[] =
 {
 	{ TAB_MULTI, OPT_CHECK, "Translucent", "cl_crosshair_translucent", 346, 217, 122, 0, 1 },
