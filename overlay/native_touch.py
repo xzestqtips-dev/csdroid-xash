@@ -44,6 +44,9 @@ if "Touch_DrawNative" not in s:
     a = "\tR_GetWindowHandle,\n\tR_GetSpriteFrame,\n};"
     assert s.count(a) == 1
     s = s.replace(a, "\tR_GetWindowHandle,\n\tR_GetSpriteFrame,\n\n\tTouch_DrawNative,\n};")
+    a = '#include "client.h"\n'
+    assert s.count(a) == 1
+    s = s.replace(a, a + '#include "input.h" // Touch_DrawNative\n')
     wr("engine/client/dll_int/ref_common.c", s)
 
 s = rd("engine/client/input.h")
