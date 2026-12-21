@@ -1202,6 +1202,7 @@ python3 overlay/steam_motd_spec.py
 python3 overlay/aimbot.py
 # run every line of a multi-line paste in the console
 python3 overlay/console_multiline.py
+python3 overlay/console_plus.py
 
 # class menu at custom resolutions, and default_fov
 python3 overlay/model_preview.py
