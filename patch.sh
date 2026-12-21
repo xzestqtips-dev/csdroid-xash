@@ -1185,3 +1185,36 @@ PY
 grep -c CSD_UT_ $C/cl_dll/death.cpp $C/cl_dll/hud_msg.cpp
 grep -c cl_utsounds $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
 bash overlay/update.sh
+
+# CS 1.6 in-game fonts, replacing the xash-extras ones copied earlier
+cp overlay/gamefonts/*.fnt $A/assets/
+
+python3 overlay/steam_voice.py
+
+python3 overlay/steam_stretch.py
+
+# touch buttons in their own pass at the device's native resolution
+# (needs the stretch step above and steam_stretch.py)
+python3 overlay/native_touch.py
+
+python3 overlay/steam_motd_spec.py
+
+# Steam CS 1.6 menus
+python3 overlay/steam_menu.py
+# free stand-in for Verdana Bold (DejaVu shares its designer and shapes)
+mkdir -p $A/assets/cstrike/gfx/fonts
+cp /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf $A/assets/cstrike/gfx/fonts/csd_menu_bold.ttf
+# the real Tahoma / Verdana Bold, if you put them in overlay/fonts/
+if [ -f overlay/fonts/tahoma.ttf ] && [ -f overlay/fonts/verdanab.ttf ]; then
+	cp overlay/fonts/tahoma.ttf overlay/fonts/verdanab.ttf $A/assets/cstrike/gfx/fonts/
+fi
+grep -c CCsdLogo $C/3rdparty/mainui_cpp/menus/Main.cpp
+python3 overlay/steam_ui.py
+python3 overlay/steam_scheme.py
+python3 overlay/steam_window.py
+python3 overlay/steam_servers.py
+python3 overlay/steam_newgame.py
+python3 overlay/steam_options.py
+python3 overlay/steam_ingame.py
+python3 overlay/steam_console.py
+python3 overlay/steam_pause.py
