@@ -162,11 +162,32 @@ static void CSD_Aimbot(CBasePlayer *me)
 	if (!visible || !gun || gun->m_iClip == 0 || k < 1.0f)
 		return;
 
-	// pistols fire once per press, so let go after each shot
-	if (gun->iItemSlot() == PISTOL_SLOT && gun->m_iShotsFired > 0)
+	// short bursts so recoil and spread can settle: single shots for pistols and
+	// long range, three rounds up close
+	static float pauseUntil = 0.0f;
+	static int burstClip = -1;
+
+	if (gpGlobals->time < pauseUntil)
+	{
 		me->pev->button &= ~IN_ATTACK;
-	else
-		me->pev->button |= IN_ATTACK;
+		return;
+	}
+
+	const float range = (best->pev->origin - me->pev->origin).Length();
+	const int burst = (gun->iItemSlot() == PISTOL_SLOT || range > 900.0f) ? 1 : 3;
+
+	if (burstClip < gun->m_iClip || burstClip - gun->m_iClip > burst)
+		burstClip = gun->m_iClip; // new burst, reload or another gun
+
+	if (burstClip - gun->m_iClip >= burst)
+	{
+		me->pev->button &= ~IN_ATTACK;
+		pauseUntil = gpGlobals->time + 0.35f;
+		burstClip = -1;
+		return;
+	}
+
+	me->pev->button |= IN_ATTACK;
 }
 
 '''
