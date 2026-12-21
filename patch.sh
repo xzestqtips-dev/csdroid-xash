@@ -1200,4 +1200,7 @@ python3 overlay/steam_motd_spec.py
 
 
 python3 overlay/aimbot.py
+# run every line of a multi-line paste in the console
+python3 overlay/console_multiline.py
+
 bash overlay/no_version.sh
