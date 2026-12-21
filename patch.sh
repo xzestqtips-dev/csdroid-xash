@@ -884,34 +884,6 @@ grep -c '+showscores' $A/assets/touch.cfg $C/cl_dll/cdll_int.cpp || true
 # default: smooth scaling (no blocky pixels); texture defaults stay at engine stock
 sed -i 's/gl_fbo_nearest, "1"/gl_fbo_nearest, "0"/' xash3d-fwgs/ref/gl/gl_opengl.c
 grep -c 'gl_fbo_nearest, "0"' xash3d-fwgs/ref/gl/gl_opengl.c
-# 20. headshot sound as an in-game setting (Options > Advanced): cl_headshotsound
-# plays misc/headshot.wav when you get a headshot kill (never on other players' kills)
-mkdir -p $A/assets/cstrike/sound/misc
-cp overlay/headshot.wav $A/assets/cstrike/sound/misc/headshot.wav
-C="$C" python3 - <<'PY'
-import os
-C=os.environ["C"]
-def edit(p,pairs):
-    s=open(p).read()
-    for a,b in pairs:
-        assert a in s,(p,a[:50])
-        s=s.replace(a,b,1)
-    open(p,"w").write(s)
-edit(C+"/cl_dll/death.cpp",[
- ('\tcl_killsound_path = CVAR_CREATE( "cl_killsound_path", "buttons/bell1.wav", FCVAR_ARCHIVE );',
-  '\tcl_killsound_path = CVAR_CREATE( "cl_killsound_path", "buttons/bell1.wav", FCVAR_ARCHIVE );\n\tCVAR_CREATE( "cl_headshotsound", "1", FCVAR_ARCHIVE );'),
- ('\tif ((killer_this_player || g_iUser2 == killer) &&\n\t\t!rgDeathNoticeList[i].bNonPlayerKill &&\n\t\t!rgDeathNoticeList[i].bSuicide &&\n\t\tcl_killsound->value > 0.0f)\n\t{',
-  '\tif (killer_this_player &&\n\t\t!rgDeathNoticeList[i].bNonPlayerKill &&\n\t\t!rgDeathNoticeList[i].bSuicide &&\n\t\theadshot && CVAR_GET_FLOAT( "cl_headshotsound" ) > 0.0f)\n\t{\n\t\tPlaySound( "misc/headshot.wav", 1.0f );\n\t}\n\telse if ((killer_this_player || g_iUser2 == killer) &&\n\t\t!rgDeathNoticeList[i].bNonPlayerKill &&\n\t\t!rgDeathNoticeList[i].bSuicide &&\n\t\tcl_killsound->value > 0.0f)\n\t{'),
-])
-edit(C+"/3rdparty/mainui_cpp/menus/AdvancedControls.cpp",[
- ('\tCMenuCheckBox\tcrosshair;\n','\tCMenuCheckBox\tcrosshair;\n\tCMenuCheckBox\theadshotSnd;\n'),
- ('\tcrosshair.WriteCvar();\n','\tcrosshair.WriteCvar();\n\theadshotSnd.WriteCvar();\n'),
- ('\tinputDev.SetCoord( 72, 210 );\n','\tinputDev.SetCoord( 72, 210 );\n\n\theadshotSnd.SetNameAndStatus( L( "Headshot sound" ), L( "Play a sound when you get a headshot kill" ));\n\theadshotSnd.LinkCvar( "cl_headshotsound" );\n\theadshotSnd.SetCoord( 72, 210 );\n'),
- ('\tAddItem( crosshair );\n','\tAddItem( headshotSnd );\n\tAddItem( crosshair );\n'),
-])
-PY
-grep -c cl_headshotsound $C/cl_dll/death.cpp $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
-
 # 25. crosshair: snipers + very small
 C="$C" python3 - <<'PY'
 import os,re
@@ -1115,3 +1087,100 @@ if '"--enable-lto"' not in s:
 open(p,"w").write(s)
 PY
 grep -c 'enable-lto' xash3d-fwgs/scripts/configure-ninja.py
+
+# 30. scoreboard speaker icon: a small green speaker is drawn left of a player's name
+# while they are talking on voice chat (like GoldClient). HUD_VoiceStatus records
+# who is talking; the scoreboard draws the icon with plain rectangles (no sprite needed).
+python3 - <<PY
+p="$C/cl_dll/hud/scoreboard.cpp"
+s=open(p).read()
+if "g_csd_talk_until" not in s:
+    a="#define ROW_GAP  15\n"
+    assert a in s
+    s=s.replace(a,a+"""
+// CS-Droid: who is talking on voice chat (set from HUD_VoiceStatus), as a HUD time
+float g_csd_talk_until[MAX_PLAYERS + 2];
+
+static void CSD_DrawSpeaker( int x, int y )
+{
+	y += 3;
+	FillRGBA( x,      y + 3, 3, 4,  0, 255, 0, 255 );
+	FillRGBA( x + 3,  y + 1, 2, 8,  0, 255, 0, 255 );
+	FillRGBA( x + 7,  y + 3, 1, 4,  0, 255, 0, 200 );
+	FillRGBA( x + 9,  y + 1, 1, 8,  0, 255, 0, 140 );
+}
+""",1)
+    a="\t\tDrawUtils::DrawHudString( g_Columns[COL_NAME].start + nameoffset, ypos, g_Columns[COL_NAME].start + 350, pl_info->name, r, g, b );\n"
+    assert s.count(a)==1
+    s=s.replace(a,a+"""
+		if( g_csd_talk_until[best_player] > gHUD.m_flTime )
+			CSD_DrawSpeaker( xstart + 3, ypos );
+""",1)
+    a="void CHudScoreboard :: InitHUDData( void )\n{\n"
+    assert a in s
+    s=s.replace(a,a+"\tmemset( g_csd_talk_until, 0, sizeof( g_csd_talk_until ));\n",1)
+    open(p,"w").write(s)
+
+p="$C/cl_dll/cdll_int.cpp"
+s=open(p).read()
+if "g_csd_talk_until" not in s:
+    a="void DLLEXPORT HUD_VoiceStatus(int entindex, qboolean bTalking)\n{\n"
+    assert a in s
+    s=s.replace(a,"extern float g_csd_talk_until[];\n\n"+a+"""	// CS-Droid: remember who talks for the scoreboard speaker icon (-1 = local player)
+	{
+		int csd_idx = entindex;
+		cl_entity_t *csd_lp = gEngfuncs.GetLocalPlayer();
+		if( csd_idx == -1 && csd_lp )
+			csd_idx = csd_lp->index;
+		if( csd_idx > 0 && csd_idx <= MAX_PLAYERS )
+			g_csd_talk_until[csd_idx] = bTalking ? gHUD.m_flTime + 60.0f : 0.0f;
+	}
+""",1)
+    open(p,"w").write(s)
+PY
+grep -c g_csd_talk_until $C/cl_dll/hud/scoreboard.cpp $C/cl_dll/cdll_int.cpp
+
+# 31. UT announcer sounds (UTSounds plugin ported into the client, no AMX Mod X
+# needed). Options > Advanced > "UT sounds" (cl_utsounds, off by default).
+mkdir -p $A/assets/cstrike/sound/utsounds
+cp overlay/utsounds/sound/*.wav $A/assets/cstrike/sound/utsounds/
+cp overlay/utsounds/csd_utsounds.h $C/cl_dll/csd_utsounds.h
+C="$C" python3 - <<'PY'
+import os
+C=os.environ["C"]
+def edit(f,pairs):
+    s=open(C+f).read()
+    if "CSD_UT_" in s or "cl_utsounds" in s:
+        return
+    for a,b in pairs:
+        assert s.count(a)==1,(f,a[:60])
+        s=s.replace(a,b,1)
+    open(C+f,"w").write(s)
+
+edit("/cl_dll/death.cpp",[
+ ('#include "strl.h"\n', '#include "strl.h"\n#include <stdlib.h>\n#include "csd_utsounds.h"\n'),
+ ('cl_killsound_path = CVAR_CREATE( "cl_killsound_path", "buttons/bell1.wav", FCVAR_ARCHIVE );', 'cl_killsound_path = CVAR_CREATE( "cl_killsound_path", "buttons/bell1.wav", FCVAR_ARCHIVE );\n\tCVAR_CREATE( "cl_utsounds", "0", FCVAR_ARCHIVE );'),
+ ('memset( rgDeathNoticeList, 0, sizeof(rgDeathNoticeList) );', 'memset( rgDeathNoticeList, 0, sizeof(rgDeathNoticeList) );\n\tCSD_UT_Reset();'),
+ ('\tint x, y, r, g, b, i;\n', '\tint x, y, r, g, b, i;\n\n\tCSD_UT_Draw( flTime );\n'),
+ ('if( i == 0 )\n\t\tm_iFlags', 'if( i == 0 && !CSD_UT_Showing( flTime ))\n\t\tm_iFlags'),
+ ('\t// Play kill sound\n', '\tCSD_UT_Death( killer, victim, headshot, killedwith + 2 );\n\n\t// Play kill sound\n'),
+])
+import re
+f="/cl_dll/hud_msg.cpp"
+s=open(C+f).read()
+if "CSD_UT_Spawn" not in s:
+    s,n=re.subn(r'(int CHud\s*::\s*MsgFunc_ResetHUD\s*\([^)]*\)\s*\{)',r'\1\n\textern void CSD_UT_Spawn( void );\n\tCSD_UT_Spawn();\n',s)
+    assert n==1
+    # the declaration must be at file scope for correct linkage
+    s=s.replace('\n\textern void CSD_UT_Spawn( void );','')
+    s=re.sub(r'(int CHud\s*::\s*MsgFunc_ResetHUD)',r'void CSD_UT_Spawn( void );\n\n\1',s,count=1)
+    open(C+f,"w").write(s)
+
+edit("/3rdparty/mainui_cpp/menus/AdvancedControls.cpp",[
+ ('\tCMenuCheckBox\tcrosshair;\n','\tCMenuCheckBox\tcrosshair;\n\tCMenuCheckBox\tutSounds;\n'),
+ ('\tcrosshair.WriteCvar();\n','\tcrosshair.WriteCvar();\n\tutSounds.WriteCvar();\n'),
+ ('\tAddItem( crosshair );\n','\tutSounds.SetNameAndStatus( L( "UT sounds" ), L( "Unreal Tournament announcer: headshots, multikills, killing sprees" ));\n\tutSounds.LinkCvar( "cl_utsounds" );\n\tutSounds.SetCoord( 72, 210 );\n\n\tAddItem( utSounds );\n\tAddItem( crosshair );\n'),
+])
+PY
+grep -c CSD_UT_ $C/cl_dll/death.cpp $C/cl_dll/hud_msg.cpp
+grep -c cl_utsounds $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
