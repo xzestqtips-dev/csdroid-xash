@@ -1194,6 +1194,10 @@ bash overlay/update.sh
 # CS 1.6 in-game fonts, replacing the xash-extras ones copied earlier
 cp overlay/gamefonts/*.fnt $A/assets/
 
+# CS 1.6 menu fonts: bundle Tahoma + Verdana Bold so the menu does not fall back to Fira Sans
+mkdir -p $A/assets/gfx/fonts
+cp overlay/fonts/tahoma.ttf overlay/fonts/verdanab.ttf $A/assets/gfx/fonts/
+
 python3 overlay/steam_voice.py
 
 python3 overlay/steam_stretch.py

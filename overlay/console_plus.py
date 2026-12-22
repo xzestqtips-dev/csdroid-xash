@@ -92,7 +92,7 @@ if "Con_Steam" not in s:
     print("console plus: stock console, skipping Steam-only transparency/autocomplete")
 elif "con_alpha" not in s:
     rep('static CVAR_DEFINE_AUTO( con_clipboard,',
-        'static CVAR_DEFINE_AUTO( con_alpha, "0.6", FCVAR_ARCHIVE, "console window opacity, 0.2 - 1" );\n'
+        'static CVAR_DEFINE_AUTO( con_alpha, "0.4", FCVAR_ARCHIVE, "console window opacity, 0.2 - 1" );\n'
         'static CVAR_DEFINE_AUTO( con_clipboard,')
     rep('Cvar_RegisterVariable( &con_clipboard );',
         'Cvar_RegisterVariable( &con_clipboard );\n\tCvar_RegisterVariable( &con_alpha );')
