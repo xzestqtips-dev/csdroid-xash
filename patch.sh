@@ -881,6 +881,55 @@ sed -i 's|touch_addbutton "score" \("[^"]*"\) "scoreboard"|touch_addbutton "scor
 sed -i 's|"touch/gfx/score", "scoreboard"|"touch/gfx/score", "+showscores"|' $C/cl_dll/cdll_int.cpp
 grep -c '+showscores' $A/assets/touch.cfg $C/cl_dll/cdll_int.cpp || true
 
+# particles: don't send quads that can't be seen to the GL layer (behind the camera,
+# or already fully faded). They are still thought, so lifetime and movement don't change.
+python3 - <<'PY'
+p = "xash3d-fwgs/ref/gl/gl_rpart.c"
+s = open(p).read()
+a = """\t\t\tfloat size = partsize; // get initial size of particle
+
+\t\t\t// scale up to keep particles from disappearing
+\t\t\tsize += (p->org[0] - RI.rvp.vieworigin[0]) * RI.cull_vforward[0];
+\t\t\tsize += (p->org[1] - RI.rvp.vieworigin[1]) * RI.cull_vforward[1];
+\t\t\tsize += (p->org[2] - RI.rvp.vieworigin[2]) * RI.cull_vforward[2];
+"""
+b = """\t\t\tfloat size = partsize; // get initial size of particle
+
+\t\t\t// scale up to keep particles from disappearing
+\t\t\tfloat dist = (p->org[0] - RI.rvp.vieworigin[0]) * RI.cull_vforward[0]
+\t\t\t\t+ (p->org[1] - RI.rvp.vieworigin[1]) * RI.cull_vforward[1]
+\t\t\t\t+ (p->org[2] - RI.rvp.vieworigin[2]) * RI.cull_vforward[2];
+
+\t\t\t// CS-Droid: the quad faces the camera, so behind it none of it is visible
+\t\t\tif( dist < 0.0f )
+\t\t\t{
+\t\t\t\tgEngfuncs.CL_ThinkParticle( frametime, p );
+\t\t\t\tcontinue;
+\t\t\t}
+
+\t\t\tsize += dist;
+"""
+assert s.count(a) == 1
+s = s.replace(a, b, 1)
+a = """\t\t\t\talpha = 255;
+
+\t\t\tpglColor4ub("""
+b = """\t\t\t\talpha = 255;
+
+\t\t\t// CS-Droid: fully faded, nothing to draw
+\t\t\tif( alpha <= 0 )
+\t\t\t{
+\t\t\t\tgEngfuncs.CL_ThinkParticle( frametime, p );
+\t\t\t\tcontinue;
+\t\t\t}
+
+\t\t\tpglColor4ub("""
+assert s.count(a) == 1
+s = s.replace(a, b, 1)
+open(p, "w").write(s)
+PY
+grep -q "fully faded" xash3d-fwgs/ref/gl/gl_rpart.c
+
 # movement joystick under the finger, only while moving. The engine default is 0 (hidden),
 # which is what you get whenever no layout sets it.
 sed -i 's/touch_move_indicator, "0\.0"/touch_move_indicator, "3"/' xash3d-fwgs/engine/client/input/in_touch.c
