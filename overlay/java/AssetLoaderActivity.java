@@ -11,6 +11,10 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -22,6 +26,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Launcher activity. On first launch (or after the APK is replaced) copies
@@ -47,6 +55,10 @@ public class AssetLoaderActivity extends Activity {
 	// Only these are ever restored/removed, whatever their file type.
 	private final Set<String> imported = new HashSet<>();
 	private final java.util.Map<String, java.util.Map<String, String>> listings = new java.util.HashMap<>();
+	// Media folder contents read ahead in parallel (see scanMedia): directory path to its entries.
+	private final java.util.Map<String, Ent[]> scan = new ConcurrentHashMap<>();
+	private static final int SCAN_THREADS = 6;
+	private File mediaRoot;
 	private ProgressDialog pd;
 	private boolean relaunch;
 	private String curStatus = "", curFile = "", curDetails = "";
@@ -149,20 +161,7 @@ public class AssetLoaderActivity extends Activity {
 				refresh();
 			});
 			File media = mediaDir();
-			File manifest = new File(base, ".imports");
-			imported.clear();
-			for (String line : readText(manifest).split("\n")) {
-				line = line.trim();
-				if (!line.isEmpty()) imported.add(line);
-			}
-			for (String r : ROOTS) {
-				File ms = new File(media, r);
-				if (ms.isDirectory() && ms.listFiles() != null) prune(am, r, ms, new File(base, r));
-				syncDir(ms, new File(base, r), r, fresh);
-			}
-			StringBuilder mb = new StringBuilder();
-			for (String e : new java.util.TreeSet<>(imported)) mb.append(e).append('\n');
-			writeText(manifest, mb.toString());
+			syncMedia(am, media, base, fresh);
 
 			for (String r : ROOTS) {
 				if (!hasData(new File(base, r))) {
@@ -194,7 +193,7 @@ public class AssetLoaderActivity extends Activity {
 				pd.setProgress(1);
 				refresh();
 			});
-			ui.postDelayed(() -> launch(base, fw, fh), 300);
+			ui.post(() -> launch(base, fw, fh)); // was postDelayed(300): a fixed wait on every launch
 		} catch (Throwable t) {
 			ui.post(() -> { pd.setTitle("Load failed"); curStatus = String.valueOf(t); curFile = ""; curDetails = ""; refresh(); });
 		}
@@ -282,8 +281,15 @@ public class AssetLoaderActivity extends Activity {
 		java.util.Map<String, String> m = listings.get(dir.getPath());
 		if (m == null) {
 			m = new java.util.HashMap<>();
-			String[] all = dir.list();
-			if (all != null) for (String x : all) m.put(x.toLowerCase(Locale.ROOT), x);
+			Ent[] pre = scan.get(dir.getPath()); // media folders were already read by scanMedia
+			if (pre != null) {
+				for (Ent e : pre) m.put(e.name.toLowerCase(Locale.ROOT), e.name);
+			} else if (inMedia(dir)) {
+				// scanned and not there (or unreadable): nothing to list, no need to ask the FUSE layer
+			} else {
+				String[] all = dir.list();
+				if (all != null) for (String x : all) m.put(x.toLowerCase(Locale.ROOT), x);
+			}
 			listings.put(dir.getPath(), m);
 		}
 		return m;
@@ -306,7 +312,8 @@ public class AssetLoaderActivity extends Activity {
 				File s = child(src, n);
 				prune(am, rp, s, d);
 				String[] left = d.list();
-				if (!s.exists() && left != null && left.length == 0) d.delete();
+				// the media folder no longer has it (answered by the listing, not another FUSE call)
+				if (left != null && left.length == 0 && !listing(src).containsKey(n.toLowerCase(Locale.ROOT))) d.delete();
 				continue;
 			}
 			boolean known = imported.contains(rp);
@@ -328,35 +335,172 @@ public class AssetLoaderActivity extends Activity {
 		}
 	}
 
-	/** Copy new/changed files from the media folder into the private game dir. */
-	private void syncDir(File src, File dst, String rel, boolean fresh) {
-		File[] kids = src.listFiles();
-		if (kids == null) return;
-		for (File k : kids) {
-			String n = k.getName();
-			if (n.startsWith(".")) continue;
-			File d = child(dst, n);
-			String rn = d.getName();
-			listing(dst).put(rn.toLowerCase(Locale.ROOT), rn);
-			if (k.isDirectory()) { syncDir(k, d, rel + "/" + rn, fresh); continue; }
-			boolean keep = KEEP.contains(n);
-			boolean doCopy;
-			if (!d.exists()) doCopy = true;
-			else if (keep) doCopy = fresh;
-			else doCopy = k.length() != d.length() || k.lastModified() > d.lastModified() + 2000;
-			if (!doCopy) { if (!keep && d.exists()) imported.add(rel + "/" + rn); continue; }
-			ui.post(() -> { curStatus = "Importing new files"; curFile = n; refresh(); });
-			try { copyFile(k, d); if (!keep) imported.add(rel + "/" + rn); } catch (Exception e) { android.util.Log.e("csdroid", "import failed: " + k, e); ui.post(() -> { curDetails = "Import failed: " + n; refresh(); }); }
+	/** One entry of a media folder: name, type, size and mtime (seconds, as stat reports them). */
+	private static final class Ent {
+		final String name; final boolean dir; final long size, mtime;
+		Ent(String name, boolean dir, long size, long mtime) { this.name = name; this.dir = dir; this.size = size; this.mtime = mtime; }
+	}
+
+	/** A file to copy into the game dir. rel is its ".imports" entry, or null for protected configs. */
+	private static final class Job {
+		final File src, dst; final String rel; final long size;
+		Job(File src, File dst, String rel, long size) { this.src = src; this.dst = dst; this.rel = rel; this.size = size; }
+	}
+
+	/** Reads the whole media tree into {@link #scan} before anything else looks at it.
+	 *  Android/media sits on a FUSE layer where every File call (isDirectory, length, lastModified,
+	 *  list) is its own slow round trip and they used to run one after another, so a big skin or map
+	 *  pack took ages just to be checked. This does a single stat per file and reads several folders
+	 *  at the same time, one directory level per round. */
+	private void scanMedia(File media) {
+		ExecutorService pool = Executors.newFixedThreadPool(SCAN_THREADS);
+		try {
+			List<File> level = new ArrayList<>();
+			for (String r : ROOTS) level.add(new File(media, r));
+			while (!level.isEmpty()) {
+				List<Future<List<File>>> round = new ArrayList<>();
+				for (final File d : level) round.add(pool.submit(() -> statDir(d)));
+				List<File> next = new ArrayList<>();
+				for (Future<List<File>> f : round) {
+					try { next.addAll(f.get()); } catch (Exception e) { android.util.Log.e("csdroid", "scan failed", e); }
+				}
+				level = next;
+			}
+		} finally {
+			pool.shutdown();
 		}
 	}
 
-	private static void copyFile(File src, File dst) throws Exception {
-		File parent = dst.getParentFile();
+	/** True for the media valve/cstrike trees scanMedia covers (not the private game dir, which can
+	 *  sit beside the media folder when there is no external storage). */
+	private boolean inMedia(File f) {
+		if (mediaRoot == null) return false;
+		String p = f.getPath();
+		for (String r : ROOTS) {
+			String root = new File(mediaRoot, r).getPath();
+			if (p.equals(root) || p.startsWith(root + "/")) return true;
+		}
+		return false;
+	}
+
+	/** Stats every entry of one folder into {@link #scan}; returns its sub folders. */
+	private List<File> statDir(File d) {
+		List<File> subs = new ArrayList<>();
+		String[] names = d.list();
+		if (names == null) return subs; // missing or unreadable: scan stays empty for it
+		Ent[] out = new Ent[names.length];
+		int n = 0;
+		for (String name : names) {
+			if (name.startsWith(".")) continue;
+			File f = new File(d, name);
+			try {
+				StructStat st = Os.stat(f.getPath()); // follows links, like File.length() did
+				boolean dir = OsConstants.S_ISDIR(st.st_mode);
+				out[n++] = new Ent(name, dir, st.st_size, st.st_mtime);
+				if (dir) subs.add(f);
+			} catch (ErrnoException e) {
+				android.util.Log.w("csdroid", "skipped " + f + ": " + e.getMessage());
+			}
+		}
+		scan.put(d.getPath(), Arrays.copyOf(out, n));
+		return subs;
+	}
+
+	/** Brings the private game dir in line with the media folder: undo removed imports, copy new and
+	 *  changed files, and rewrite the ".imports" list only if it changed. */
+	private void syncMedia(AssetManager am, File media, File base, boolean fresh) {
+		long t0 = System.currentTimeMillis();
+		scan.clear();
+		mediaRoot = media;
+		scanMedia(media);
+		long t1 = System.currentTimeMillis();
+
+		File manifest = new File(base, ".imports");
+		String oldManifest = readText(manifest);
+		imported.clear();
+		for (String line : oldManifest.split("\n")) {
+			line = line.trim();
+			if (!line.isEmpty()) imported.add(line);
+		}
+
+		List<Job> jobs = new ArrayList<>();
+		for (String r : ROOTS) {
+			File ms = new File(media, r);
+			File ds = new File(base, r);
+			if (scan.containsKey(ms.getPath())) prune(am, r, ms, ds);
+			syncDir(ms, ds, r, fresh, jobs);
+		}
+		long t2 = System.currentTimeMillis();
+
+		runJobs(jobs);
+
+		StringBuilder mb = new StringBuilder();
+		for (String e : new java.util.TreeSet<>(imported)) mb.append(e).append('\n');
+		if (!mb.toString().trim().equals(oldManifest)) {
+			try { writeText(manifest, mb.toString()); } catch (Exception e) { android.util.Log.e("csdroid", "manifest write failed", e); }
+		}
+		android.util.Log.i("csdroid", "media sync: scan " + (t1 - t0) + " ms, compare " + (t2 - t1)
+			+ " ms, copy " + (System.currentTimeMillis() - t2) + " ms, " + jobs.size() + " file(s)");
+	}
+
+	/** Decide what to copy, from the scan alone (private storage is cheap, the media folder is not). */
+	private void syncDir(File src, File dst, String rel, boolean fresh, List<Job> jobs) {
+		Ent[] kids = scan.get(src.getPath());
+		if (kids == null) return;
+		for (Ent k : kids) {
+			String n = k.name;
+			File d = child(dst, n);
+			String rn = d.getName();
+			listing(dst).put(rn.toLowerCase(Locale.ROOT), rn);
+			if (k.dir) { syncDir(new File(src, n), d, rel + "/" + rn, fresh, jobs); continue; }
+			boolean keep = KEEP.contains(n);
+			boolean exists = d.exists();
+			boolean doCopy;
+			if (!exists) doCopy = true;
+			else if (keep) doCopy = fresh;
+			else doCopy = k.size != d.length() || k.mtime * 1000L > d.lastModified() + 2000;
+			if (!doCopy) { if (!keep && exists) imported.add(rel + "/" + rn); continue; }
+			jobs.add(new Job(new File(src, n), d, keep ? null : rel + "/" + rn, k.size));
+		}
+	}
+
+	/** Copies the jobs, with a progress bar over the total size and a throttled file name. */
+	private void runJobs(List<Job> jobs) {
+		if (jobs.isEmpty()) return;
+		long totalBytes = 0;
+		for (Job j : jobs) totalBytes += j.size;
+		final int max = (int) Math.max(1, Math.min(Integer.MAX_VALUE, totalBytes >> 10)); // KB: fits an int up to 2 TB
+		bytesDone = 0;
+		startMs = System.currentTimeMillis();
+		lastUi = 0;
+		for (Job j : jobs) {
+			try {
+				copyFile(j, max);
+				if (j.rel != null) imported.add(j.rel);
+			} catch (Exception e) {
+				android.util.Log.e("csdroid", "import failed: " + j.src, e);
+				final String n = j.src.getName();
+				ui.post(() -> { curDetails = "Import failed: " + n; refresh(); });
+			}
+		}
+		post("Importing new files", "", max, max, jobs.size());
+	}
+
+	private void copyFile(Job j, int max) throws Exception {
+		File parent = j.dst.getParentFile();
 		if (parent != null) parent.mkdirs();
-		try (InputStream in = new java.io.FileInputStream(src); OutputStream out = new FileOutputStream(dst)) {
-			byte[] buf = new byte[1 << 16];
+		try (InputStream in = new java.io.FileInputStream(j.src); OutputStream out = new FileOutputStream(j.dst)) {
+			byte[] buf = new byte[1 << 18];
 			int n;
-			while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+			while ((n = in.read(buf)) > 0) {
+				out.write(buf, 0, n);
+				bytesDone += n;
+				long now = System.currentTimeMillis();
+				if (now - lastUi > 120) {
+					lastUi = now;
+					post("Importing new files", j.src.getName(), (int) Math.min(max, bytesDone >> 10), max, 1);
+				}
+			}
 		}
 	}
 
