@@ -1266,6 +1266,7 @@ python3 overlay/model_preview.py
 
 python3 overlay/no_xash_label.py
 python3 overlay/touch_cs_sens.py
+python3 overlay/sniper_zoom.py
 bash overlay/no_version.sh
 
 # CS 1.6 defaults, FPS top-left, cfg labels
