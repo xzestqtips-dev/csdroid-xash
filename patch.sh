@@ -992,6 +992,40 @@ PY
 grep -c viewmodel_fov $C/cl_dll/hud.cpp $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
 grep -c ApplyViewModelFov $C/cl_dll/StudioModelRenderer.cpp
 
+# 26b. holdable jump (auto bunny-hop): with cl_autobhop 1, holding jump re-presses it
+# only while standing on the ground, so every landing jumps again. Not applied in water,
+# on ladders or while spectating. Option in Options > Adv. Controls.
+C="$C" python3 - <<'PY'
+import os
+C=os.environ["C"]
+def rep(p,pairs):
+    s=open(p).read()
+    for a,b in pairs:
+        assert s.count(a)==1,(p,a[:50],s.count(a))
+        s=s.replace(a,b,1)
+    open(p,"w").write(s)
+
+rep(C+"/cl_dll/hud.cpp",[
+ ('cl_righthand = CVAR_CREATE( "cl_righthand", "1", FCVAR_ARCHIVE );',
+  'cl_righthand = CVAR_CREATE( "cl_righthand", "1", FCVAR_ARCHIVE );\n\tCVAR_CREATE( "cl_autobhop", "1", FCVAR_ARCHIVE );'),
+])
+rep(C+"/cl_dll/view.cpp",[
+ ('void DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )\n{\n',
+  '// player state for the auto bunny-hop in input.cpp\nint g_csdOnGround = 0;\nint g_csdWaterLevel = 0;\n\nvoid DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )\n{\n\tg_csdOnGround = ( pparams->onground != -1 );\n\tg_csdWaterLevel = pparams->waterlevel;\n\n'),
+])
+rep(C+"/cl_dll/input.cpp",[
+ ('\tif (in_jump.state & 3)\n\t{\n\t\tbits |= IN_JUMP;\n\t}\n',
+  '\tif (in_jump.state & 3)\n\t{\n\t\textern int g_csdOnGround, g_csdWaterLevel;\n\t\tcl_entity_t *csdPlayer = gEngfuncs.GetLocalPlayer();\n\t\tbool csdLadder = csdPlayer && csdPlayer->curstate.movetype == MOVETYPE_FLY;\n\n\t\t// cl_autobhop: while jump is held, only press it on the ground (so each landing jumps again)\n\t\tif ( CVAR_GET_FLOAT( "cl_autobhop" ) <= 0.0f || g_csdOnGround || g_csdWaterLevel >= 2 || csdLadder || g_iUser1 )\n\t\t\tbits |= IN_JUMP;\n\t}\n'),
+])
+rep(C+"/3rdparty/mainui_cpp/menus/AdvancedControls.cpp",[
+ ('\tCMenuCheckBox\tcrosshair;\n','\tCMenuCheckBox\tcrosshair;\n\tCMenuCheckBox\tautoHop;\n'),
+ ('\tcrosshair.WriteCvar();\n','\tcrosshair.WriteCvar();\n\tautoHop.WriteCvar();\n'),
+ ('\tcrosshair.SetCoord( 72, 260 );\n','\tcrosshair.SetCoord( 72, 260 );\n\n\tautoHop.SetNameAndStatus( L( "Hold to bunny-hop" ), L( "Hold the jump button to keep jumping every time you land" ));\n\tautoHop.iFlags |= QMF_NOTIFY;\n\tautoHop.LinkCvar( "cl_autobhop" );\n\tautoHop.SetCoord( 480, 210 );\n'),
+ ('\tAddItem( crosshair );\n','\tAddItem( crosshair );\n\tAddItem( autoHop );\n'),
+])
+PY
+grep -c cl_autobhop $C/cl_dll/hud.cpp $C/cl_dll/input.cpp $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
+
 # 27. background throttle: when the app loses focus the engine keeps a running
 # listen server at full speed (sleeptime 1). On Android that keeps the phone hot,
 # so run at ~10 fps while in the background.
