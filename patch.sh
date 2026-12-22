@@ -1218,3 +1218,6 @@ python3 overlay/model_preview.py
 python3 overlay/no_xash_label.py
 python3 overlay/touch_cs_sens.py
 bash overlay/no_version.sh
+
+# CS 1.6 defaults, FPS top-left, cfg labels
+python3 overlay/cs16_defaults.py
