@@ -1275,3 +1275,4 @@ python3 overlay/cs16_defaults.py
 
 # faster sound mixer
 python3 overlay/mix_opt.py
+bash overlay/decal_fix.sh
