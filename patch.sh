@@ -1300,3 +1300,4 @@ python3 overlay/cs16_defaults.py
 # faster sound mixer
 python3 overlay/mix_opt.py
 bash overlay/decal_fix.sh
+sed -i 's|CVAR_DEFINE_AUTO( r_decals, "4096"|CVAR_DEFINE_AUTO( r_decals, "512"|' xash3d-fwgs/engine/client/dll_int/ref_common.c
