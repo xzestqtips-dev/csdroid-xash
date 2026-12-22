@@ -1221,3 +1221,6 @@ bash overlay/no_version.sh
 
 # CS 1.6 defaults, FPS top-left, cfg labels
 python3 overlay/cs16_defaults.py
+
+# faster sound mixer
+python3 overlay/mix_opt.py
