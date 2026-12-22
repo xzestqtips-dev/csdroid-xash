@@ -1,4 +1,7 @@
-# Console: cvar chaining, see-through window, CS 1.6-style autocomplete.
+# CS-Droid console + startup configs, all in one patch:
+#  - cvar chaining, see-through background, autocomplete popup (console.c)
+#  - no valve.rc: load config.cfg, userconfig.cfg and autoexec.cfg (host.c)
+# Console: cvar chaining, see-through background, CS 1.6-style autocomplete popup (stock console).
 p = "xash3d-fwgs/engine/client/console.c"
 s = open(p).read()
 
@@ -84,99 +87,50 @@ if "Con_RunCvarChain" not in s:
 """)
     open(p, "w").write(s)
 
-# ---- transparency and CS 1.6-style autocomplete ----
-# Only for the Steam-styled console (steam_console.py). On the game's own console
-# this part is skipped and only the cvar chaining above is applied.
+# ---- see-through console + CS 1.6-style autocomplete popup (stock console) ----
 s = open(p).read()
-if "Con_Steam" not in s:
-    print("console plus: stock console, skipping Steam-only transparency/autocomplete")
-elif "con_alpha" not in s:
-    rep('static CVAR_DEFINE_AUTO( con_clipboard,',
-        'static CVAR_DEFINE_AUTO( con_alpha, "0.4", FCVAR_ARCHIVE, "console window opacity, 0.2 - 1" );\n'
-        'static CVAR_DEFINE_AUTO( con_clipboard,')
-    rep('Cvar_RegisterVariable( &con_clipboard );',
-        'Cvar_RegisterVariable( &con_clipboard );\n\tCvar_RegisterVariable( &con_alpha );')
+if "con_alpha" not in s:
+    rep('static CVAR_DEFINE_AUTO( con_showcompletion,',
+        'static CVAR_DEFINE_AUTO( con_alpha, "0.5", FCVAR_ARCHIVE, "console background opacity, 0.15 - 1" );\n'
+        'static CVAR_DEFINE_AUTO( con_showcompletion,')
+    rep('Cvar_RegisterVariable( &con_showcompletion );',
+        'Cvar_RegisterVariable( &con_showcompletion );\n\tCvar_RegisterVariable( &con_alpha );')
 
-    # see-through panels (inner panels are lighter because they stack on the window)
-    rep("ref.dllFuncs.FillRGBA( kRenderTransTexture, x, y, w, h, r, g, b, 255 );",
-        "int a = (int)( bound( 0.2f, con_alpha.value, 1.0f ) * ( sunken ? 127 : 255 ));\n\n"
-        "\tref.dllFuncs.FillRGBA( kRenderTransTexture, x, y, w, h, r, g, b, a );")
-    rep("refState.width, refState.height, 0, 0, 0, 96 );", "refState.width, refState.height, 0, 0, 0, 32 );")
+    # background: let the game show through (a little darkening keeps the text readable)
+    rep(r"""	ref.dllFuncs.GL_SetRenderMode( kRenderNormal );
+	ref.dllFuncs.Color4ub( 255, 255, 255, 255 ); // to prevent grab color from screenfade
+""", r"""	byte bgalpha = (byte)( bound( 0.15f, con_alpha.value, 1.0f ) * 255 );
 
-    rep("#define CON_MATCHES 6\n", "#define CON_MATCHES 10\n")
-    rep("\tint count, shown;\n} con_match;\n", r"""	int count, shown;
+	ref.dllFuncs.GL_SetRenderMode( bgalpha < 255 ? kRenderTransTexture : kRenderNormal );
+	ref.dllFuncs.Color4ub( 255, 255, 255, bgalpha ); // to prevent grab color from screenfade
+""")
+    rep(r"""refState.width, refState.width * 3 / 4, 0, 0, 1, 1, con.background );
+""", r"""refState.width, refState.width * 3 / 4, 0, 0, 1, 1, con.background );
+
+	if( bgalpha < 255 )
+	{
+		ref.dllFuncs.FillRGBA( kRenderTransTexture, 0, 0, refState.width, lines, 0, 0, 0, 90 );
+		ref.dllFuncs.GL_SetRenderMode( kRenderNormal );
+		ref.dllFuncs.Color4ub( 255, 255, 255, 255 );
+	}
+""")
+
+    block = r'''// ---- CS-Droid: autocomplete popup (CS 1.6 style) ----
+#define CON_MATCHES 10
+
+static struct
+{
+	char name[CON_MATCHES][64];
+	char value[CON_MATCHES][64];
+	wrect_t rc[CON_MATCHES];
+	const char *prefix;
+	int count, shown, total;
 	int sel;		// highlighted row, -1 = none
 	int head;		// length of the finished "cvar value " pairs before the word
 	char filled[256];	// input text we put there ourselves
-} con_match;
-""")
+} con_match = { .sel = -1 };
 
-    # suggestions also for the next cvar in a chain
-    rep(r"""	if( *text == '\\' || *text == '/' )
-		text++;
-
-	if( !*text || Q_strchr( text, ' ' ))
-		return;
-
-	con_match.prefix = text;
-	Cmd_LookupCmds( NULL, NULL, (setpair_t)Con_MatchCommand );
-	Cvar_LookupVars( 0, NULL, NULL, (setpair_t)Con_MatchCvar );
-""", r"""	// while cycling with Tab, keep the list that was typed for
-	if( con_match.sel < 0 || Q_strcmp( text, con_match.filled ))
-	{
-		const char *word = Q_strrchr( text, ' ' );
-
-		con_match.sel = -1;
-		word = word ? word + 1 : text;
-		if( word == text && ( *word == '\\' || *word == '/' ))
-			word++;
-
-		if( !*word )
-			return;
-
-		con_match.head = word - text;
-
-		if( Q_strchr( text, ' ' ))
-		{
-			char head[256], *tok[64];
-			const char *start = text;
-			int n, i;
-
-			if( *start == '\\' || *start == '/' )
-				start++;
-
-			Q_strncpy( head, start, Q_min( (int)sizeof( head ), (int)( word - start ) + 1 ));
-			n = Con_SplitLine( head, tok, 64 );
-
-			if( n < 2 || ( n & 1 ))
-				return;
-
-			for( i = 0; i < n; i += 2 )
-			{
-				if( !Cvar_FindVar( tok[i] ))
-					return;
-			}
-		}
-
-		con_match.prefix = word;
-		Cmd_LookupCmds( NULL, NULL, (setpair_t)Con_MatchCommand );
-		Cvar_LookupVars( 0, NULL, NULL, (setpair_t)Con_MatchCvar );
-	}
-	else con_match.count = con_match.total;
-""")
-    rep("	con_match.count = 0;\n\n	// while", "\n	// while")
-    rep("		con_match.sel = -1;\n		word =", "		con_match.sel = -1;\n		con_match.count = con_match.total = 0;\n		word =")
-    rep("	else con_match.count = con_match.total;\n", "")
-    rep("	int count, shown;\n	int sel;", "	int count, shown, total;\n	int sel;")
-    rep("	int bottom = area->bottom - ch * 5 / 2;", "	con_match.total = con_match.count;\n\n	int bottom = area->bottom - ch * 5 / 2;")
-
-    # solid popup with the selected row highlighted
-    rep("	Con_Bevel( area->left, bottom - rows * row, width, rows * row, false, 76, 88, 68 );\n",
-        "	ref.dllFuncs.FillRGBA( kRenderTransTexture, area->left, bottom - rows * row, width, rows * row, 76, 88, 68, 235 );\n")
-    rep('		Q_snprintf( line, sizeof( line ), "%s %s",',
-        '		if( i == con_match.sel )\n			ref.dllFuncs.FillRGBA( kRenderTransTexture, rc->left, rc->top, width, row, 150, 136, 48, 255 );\n\n		Q_snprintf( line, sizeof( line ), "%s %s",')
-
-    rep("static void Con_AddMatch( const char *name, const char *value )\n{", r"""// split on spaces, keeping "quoted values" whole
+// split on spaces, keeping "quoted values" whole
 static int Con_SplitLine( char *c, char **tok, int max )
 {
 	int n = 0;
@@ -218,16 +172,170 @@ static void Con_UseMatch( int i, const char *tail )
 }
 
 static void Con_AddMatch( const char *name, const char *value )
-{""")
+{
+	if( Q_strnicmp( name, con_match.prefix, Q_strlen( con_match.prefix )))
+		return;
 
-    # tap a suggestion
-    a = s.index("		Con_ClearField( &con.input );\n		Q_snprintf( con.input.buffer, sizeof( con.input.buffer ), \"%s \", con_match.name[match] );")
-    b = s.index("		con_match.shown = 0;\n", a)
-    s = s[:a] + '		Con_UseMatch( match, " " );\n		con_match.sel = -1;\n' + s[b:]
+	// keep the first few in alphabetical order
+	int i = con_match.count;
+
+	while( i > 0 && Q_stricmp( name, con_match.name[i - 1] ) < 0 )
+		i--;
+
+	if( i >= CON_MATCHES )
+		return;
+
+	for( int j = Q_min( con_match.count, CON_MATCHES - 1 ); j > i; j-- )
+	{
+		memcpy( con_match.name[j], con_match.name[j - 1], sizeof( con_match.name[0] ));
+		memcpy( con_match.value[j], con_match.value[j - 1], sizeof( con_match.value[0] ));
+	}
+
+	Q_strncpy( con_match.name[i], name, sizeof( con_match.name[0] ));
+	Q_strncpy( con_match.value[i], value, sizeof( con_match.value[0] ));
+
+	if( con_match.count < CON_MATCHES )
+		con_match.count++;
+}
+
+static void Con_MatchCommand( const char *name, const void *unused, const void *desc, void *ptr )
+{
+	Con_AddMatch( name, "" );
+}
+
+static void Con_MatchCvar( const char *name, const void *value, const void *desc, void *ptr )
+{
+	Con_AddMatch( name, value );
+}
+
+// popup above the input line, so the on-screen keyboard does not cover it
+static void Con_DrawMatches( const wrect_t *safe )
+{
+	const char *text = con.input.buffer;
+	int ch = con.curFont->charHeight;
+	int row = ch * 5 / 4;
+
+	con_match.shown = 0;
+
+	if( cls.key_dest != key_console )
+		return;
+
+	// while cycling with Tab, keep the list that was typed for
+	if( con_match.sel < 0 || Q_strcmp( text, con_match.filled ))
+	{
+		const char *word = Q_strrchr( text, ' ' );
+
+		con_match.sel = -1;
+		con_match.count = con_match.total = 0;
+		word = word ? word + 1 : text;
+		if( word == text && ( *word == '\\' || *word == '/' ))
+			word++;
+
+		if( !*word )
+			return;
+
+		con_match.head = word - text;
+
+		if( Q_strchr( text, ' ' ))
+		{
+			char head[256], *tok[64];
+			const char *start = text;
+			int n, i;
+
+			if( *start == '\\' || *start == '/' )
+				start++;
+
+			Q_strncpy( head, start, Q_min( (int)sizeof( head ), (int)( word - start ) + 1 ));
+			n = Con_SplitLine( head, tok, 64 );
+
+			if( n < 2 || ( n & 1 ))
+				return;
+
+			for( i = 0; i < n; i += 2 )
+			{
+				if( !Cvar_FindVar( tok[i] ))
+					return;
+			}
+		}
+
+		con_match.prefix = word;
+		Cmd_LookupCmds( NULL, NULL, (setpair_t)Con_MatchCommand );
+		Cvar_LookupVars( 0, NULL, NULL, (setpair_t)Con_MatchCvar );
+	}
+
+	con_match.total = con_match.count;
+
+	int bottom = safe->bottom - ch * 2 - ch / 4;
+	int rows = Q_min( con_match.count, ( bottom - safe->top ) / row );
+
+	if( rows <= 0 )
+		return;
+
+	int width = ( safe->right - safe->left ) * 2 / 3;
+	int left = safe->left + con.curFont->charWidths[' '];
+
+	ref.dllFuncs.FillRGBA( kRenderTransTexture, left - 2, bottom - rows * row - 2, width + 4, rows * row + 4, 120, 130, 110, 255 );
+	ref.dllFuncs.FillRGBA( kRenderTransTexture, left, bottom - rows * row, width, rows * row, 12, 14, 10, 245 );
+
+	for( int i = 0; i < rows; i++ )
+	{
+		wrect_t *rc = &con_match.rc[i];
+		char line[140];
+
+		rc->left = left;
+		rc->right = left + width;
+		rc->top = bottom - ( rows - i ) * row;
+		rc->bottom = rc->top + row;
+
+		if( i == con_match.sel )
+			ref.dllFuncs.FillRGBA( kRenderTransTexture, rc->left, rc->top, width, row, 150, 136, 48, 255 );
+
+		Q_snprintf( line, sizeof( line ), "%s %s", con_match.name[i], con_match.value[i] );
+		CL_DrawString( rc->left + con.curFont->charWidths[' '], rc->top + ( row - ch ) / 2, line, g_color_table[7], con.curFont, 0 );
+	}
+
+	con_match.shown = rows;
+}
+
+static int Con_MatchAt( int x, int y )
+{
+	for( int i = 0; i < con_match.shown; i++ )
+	{
+		const wrect_t *rc = &con_match.rc[i];
+
+		if( x >= rc->left && x < rc->right && y >= rc->top && y < rc->bottom )
+			return i;
+	}
+
+	return -1;
+}
+
+'''
+    rep("/*\n================\nCon_ButtonAt\n", block + "/*\n================\nCon_ButtonAt\n")
+    rep("return cls.key_dest == key_console && Con_ButtonAt( x, y ) >= 0;",
+        "return cls.key_dest == key_console && ( Con_ButtonAt( x, y ) >= 0 || Con_MatchAt( x, y ) >= 0 );")
+    rep(r"""static void Con_MouseClick( void )
+{
+	switch( Con_ButtonAt( con.mouse_x, con.mouse_y ))""", r"""static void Con_MouseClick( void )
+{
+	int match = Con_MatchAt( con.mouse_x, con.mouse_y );
+
+	if( match >= 0 )
+	{
+		Con_UseMatch( match, " " );
+		con_match.sel = -1;
+		con_match.shown = 0;
+		Con_InputCompletion();
+		return;
+	}
+
+	switch( Con_ButtonAt( con.mouse_x, con.mouse_y ))""")
+    rep("	Con_DrawInput( &safe );\n	Con_DrawButtons( &safe );",
+        "	Con_DrawInput( &safe );\n	Con_DrawMatches( &safe );\n	Con_DrawButtons( &safe );")
 
     # Tab / Shift+Tab cycle; arrows move once you are in the list
     rep("	// command completion\n	if( key == K_TAB", r"""	// CS 1.6-style cycling through the suggestion list
-	if( Con_Steam() && con_match.shown > 0 && ( key == K_TAB
+	if( con_match.shown > 0 && ( key == K_TAB
 		|| ( con_match.sel >= 0 && !Q_strcmp( con.input.buffer, con_match.filled ) && ( key == K_UPARROW || key == K_DOWNARROW ))))
 	{
 		int step = ( key == K_UPARROW || ( key == K_TAB && Key_IsDown( K_SHIFT ))) ? -1 : 1;
@@ -250,3 +358,26 @@ static void Con_AddMatch( const char *name, const char *value )
 	if( key == K_TAB""")
     open(p, "w").write(s)
 print("console plus ok")
+
+
+# ---- startup: without a valve.rc, load config.cfg, then userconfig.cfg and autoexec.cfg ----
+h = "xash3d-fwgs/engine/common/host.c"
+t = open(h).read()
+if "CS-Droid: startup configs" not in t:
+    a = '\t\t\tCbuf_AddText( "exec config.cfg\\n" );\n\t\t\tCbuf_Execute();\n'
+    assert t.count(a) == 1
+    t = t.replace(a, a + """\t\t\t// CS-Droid: startup configs, the way CS 1.6's valve.rc does
+\t\t\tif( FS_FileExists( "userconfig.cfg", false ))
+\t\t\t{
+\t\t\t\tCbuf_AddText( "exec userconfig.cfg\\n" );
+\t\t\t\tCbuf_Execute();
+\t\t\t}
+
+\t\t\tif( FS_FileExists( "autoexec.cfg", false ))
+\t\t\t{
+\t\t\t\tCbuf_AddText( "exec autoexec.cfg\\n" );
+\t\t\t\tCbuf_Execute();
+\t\t\t}
+""", 1)
+    open(h, "w").write(t)
+print("startup configs ok")
