@@ -881,6 +881,11 @@ sed -i 's|touch_addbutton "score" \("[^"]*"\) "scoreboard"|touch_addbutton "scor
 sed -i 's|"touch/gfx/score", "scoreboard"|"touch/gfx/score", "+showscores"|' $C/cl_dll/cdll_int.cpp
 grep -c '+showscores' $A/assets/touch.cfg $C/cl_dll/cdll_int.cpp || true
 
+# movement joystick under the finger, only while moving. The engine default is 0 (hidden),
+# which is what you get whenever no layout sets it.
+sed -i 's/touch_move_indicator, "0\.0"/touch_move_indicator, "3"/' xash3d-fwgs/engine/client/input/in_touch.c
+grep -q 'touch_move_indicator, "3"' xash3d-fwgs/engine/client/input/in_touch.c
+
 # default: smooth scaling (no blocky pixels); texture defaults stay at engine stock
 sed -i 's/gl_fbo_nearest, "1"/gl_fbo_nearest, "0"/' xash3d-fwgs/ref/gl/gl_opengl.c
 grep -c 'gl_fbo_nearest, "0"' xash3d-fwgs/ref/gl/gl_opengl.c
@@ -1199,12 +1204,13 @@ python3 overlay/steam_stretch.py
 python3 overlay/steam_motd_spec.py
 
 
-python3 overlay/aimbot.py
 # run every line of a multi-line paste in the console
 python3 overlay/console_multiline.py
+python3 overlay/console_plus.py
 
 # class menu at custom resolutions, and default_fov
 python3 overlay/model_preview.py
 
 python3 overlay/no_xash_label.py
+python3 overlay/touch_cs_sens.py
 bash overlay/no_version.sh
