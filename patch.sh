@@ -1112,6 +1112,30 @@ open(p,"w").write(s)
 PY
 grep -c "CSD_AutoPause" xash3d-fwgs/engine/platform/sdl2/host_sdl2.c
 
+# 28b. menus drawn at 45 fps: while a menu is open (main, pause, options, team, class,
+# buy) only the drawing is limited, the game, input and server keep running at full
+# speed. cvar csd_menu_fps, 0 = off.
+python3 - <<'PY'
+p="xash3d-fwgs/engine/common/host.c"
+s=open(p).read()
+if "csd_menu_fps" not in s:
+    a='CVAR_DEFINE( host_maxfps, "fps_max", "72", FCVAR_ARCHIVE|FCVAR_FILTERABLE, "host fps upper limit" );\n'
+    assert a in s
+    s=s.replace(a,a+'CVAR_DEFINE_AUTO( csd_menu_fps, "45", FCVAR_ARCHIVE, "frames drawn per second while a menu is open, 0 to disable" );\n',1)
+    a="\tCvar_RegisterVariable( &host_maxfps );\n"
+    assert s.count(a)==1
+    s=s.replace(a,a+"\tCvar_RegisterVariable( &csd_menu_fps );\n",1)
+    open(p,"w").write(s)
+p="xash3d-fwgs/engine/client/cl_main.c"
+s=open(p).read()
+if "csd_menu_fps" not in s:
+    a="\t// update the screen\n\tSCR_UpdateScreen ();\n"
+    assert s.count(a)==1
+    s=s.replace(a,"""\t// CS-Droid: with a menu open, draw at most csd_menu_fps frames per second;\n\t// everything else in this frame still runs at full rate\n\t{\n\t\textern convar_t csd_menu_fps;\n\t\tstatic double csd_next_draw;\n\t\tdouble csd_now = Sys_DoubleTime();\n\n\t\tif( cls.key_dest != key_menu || csd_menu_fps.value <= 0.0f )\n\t\t{\n\t\t\tcsd_next_draw = 0.0;\n\t\t\tSCR_UpdateScreen ();\n\t\t}\n\t\telse if( csd_now >= csd_next_draw )\n\t\t{\n\t\t\tcsd_next_draw += 1.0 / csd_menu_fps.value;\n\t\t\tif( csd_next_draw < csd_now )\n\t\t\t\tcsd_next_draw = csd_now;\n\t\t\tSCR_UpdateScreen ();\n\t\t}\n\t}\n""",1)
+    open(p,"w").write(s)
+PY
+grep -c csd_menu_fps xash3d-fwgs/engine/common/host.c xash3d-fwgs/engine/client/cl_main.c
+
 # 29. declared as a game + link-time optimisation.
 # - android:isGame / appCategory=game lets Android's Game Mode manage the app
 #   (power and performance profiles on newer phones).
