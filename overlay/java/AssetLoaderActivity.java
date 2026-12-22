@@ -139,18 +139,7 @@ public class AssetLoaderActivity extends Activity {
 
 			boolean done = marker.exists() && st.equals(readText(marker));
 			if (!done) {
-				List<String> files = new ArrayList<>();
-				for (String r : ROOTS) walk(am, r, files);
-				int total = files.size();
-				startMs = System.currentTimeMillis();
-				post("Installing game data", "", 0, Math.max(1, total), total);
-				for (int i = 0; i < total; i++) {
-					String p = files.get(i);
-					bytesDone += copy(am, p, new File(base, p));
-					long now = System.currentTimeMillis();
-					if (now - lastUi > 120) { lastUi = now; post("Installing game data", p, i + 1, total, total); }
-				}
-				post("Installing game data", "", total, Math.max(1, total), total);
+				installAssets(am, base);
 				writeText(marker, st);
 			}
 
@@ -238,6 +227,145 @@ public class AssetLoaderActivity extends Activity {
 		finish();
 	}
 
+	/** One bundled file, as the APK's own zip index describes it. */
+	private static final class Asset {
+		final String path; final long crc, size;
+		Asset(String path, long crc, long size) { this.path = path; this.crc = crc; this.size = size; }
+		String sig() { return crc + ":" + size; }
+	}
+
+	/** Bundled game files (assets/valve, assets/cstrike) from the APK's zip directory: names, CRCs and
+	 *  sizes without opening or unpacking anything. Null if the APK can't be read this way. */
+	private List<Asset> listApkAssets() {
+		try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(getApplicationInfo().sourceDir)) {
+			List<Asset> out = new ArrayList<>();
+			for (java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries(); en.hasMoreElements();) {
+				java.util.zip.ZipEntry ze = en.nextElement();
+				String n = ze.getName();
+				if (ze.isDirectory() || !n.startsWith("assets/") || n.endsWith(".keep")) continue;
+				String p = n.substring("assets/".length());
+				for (String r : ROOTS) {
+					if (p.startsWith(r + "/")) { out.add(new Asset(p, ze.getCrc(), ze.getSize())); break; }
+				}
+			}
+			return out;
+		} catch (Throwable t) {
+			android.util.Log.w("csdroid", "APK asset index unavailable, installing everything: " + t);
+			return null;
+		}
+	}
+
+	private static final int INSTALL_THREADS = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors()));
+
+	/** Puts the bundled game files into the private game dir after an APK update.
+	 *  Before, every update re-copied every file one by one. Now the APK's CRC list is compared with
+	 *  the one saved at the last install (".assets_index") and only new or changed files are copied,
+	 *  several at a time. A file is also copied again if it is missing, has the wrong size, or was
+	 *  modified since (bundled files keep a fixed 1000 ms mtime, see copy()), so the result is the
+	 *  same as a full re-copy. */
+	private void installAssets(AssetManager am, File base) throws Exception {
+		long t0 = System.currentTimeMillis();
+		List<Asset> apk = listApkAssets();
+		if (apk == null) { installAllSlow(am, base); return; }
+
+		File idxFile = new File(base, ".assets_index");
+		java.util.Map<String, String> old = new java.util.HashMap<>();
+		for (String line : readText(idxFile).split("\n")) {
+			int tab = line.indexOf('\t');
+			if (tab > 0) old.put(line.substring(0, tab), line.substring(tab + 1).trim());
+		}
+
+		List<Asset> todo = new ArrayList<>();
+		for (Asset a : apk) {
+			File d = new File(base, a.path);
+			boolean same = a.sig().equals(old.get(a.path)) && d.isFile() && d.length() == a.size && d.lastModified() <= 2000;
+			if (!same) todo.add(a);
+		}
+
+		final int total = todo.size();
+		final Set<String> skippedAll;
+		if (total > 0) {
+			// create the folders first, so the workers never race on mkdirs
+			Set<File> dirs = new HashSet<>();
+			for (Asset a : todo) { File p = new File(base, a.path).getParentFile(); if (p != null) dirs.add(p); }
+			for (File d : dirs) d.mkdirs();
+
+			startMs = System.currentTimeMillis();
+			bytesDone = 0;
+			post("Installing game data", "", 0, total, total);
+			final java.util.concurrent.atomic.AtomicLong bytes = new java.util.concurrent.atomic.AtomicLong();
+			final java.util.concurrent.atomic.AtomicInteger finished = new java.util.concurrent.atomic.AtomicInteger();
+			final java.util.concurrent.atomic.AtomicReference<String> last = new java.util.concurrent.atomic.AtomicReference<>("");
+			final Set<String> skipped = java.util.Collections.synchronizedSet(new HashSet<String>());
+			ExecutorService pool = Executors.newFixedThreadPool(INSTALL_THREADS);
+			List<Future<Void>> fs = new ArrayList<>();
+			for (final Asset a : todo) {
+				fs.add(pool.submit(() -> {
+					File dst = new File(base, a.path);
+					if (dst.exists() && KEEP.contains(dst.getName())) { finished.incrementAndGet(); return null; }
+					InputStream in;
+					try { in = am.open(a.path); } catch (Exception ex) {
+						// same as the old file scan: an asset that cannot be opened is left out, not fatal
+						android.util.Log.w("csdroid", "skipped unreadable asset " + a.path + ": " + ex);
+						skipped.add(a.path);
+						finished.incrementAndGet();
+						return null;
+					}
+					try (InputStream i = in) { bytes.addAndGet(copyStream(i, dst)); }
+					last.set(a.path);
+					finished.incrementAndGet();
+					return null;
+				}));
+			}
+			pool.shutdown();
+			try {
+				while (!pool.awaitTermination(120, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+					bytesDone = bytes.get();
+					post("Installing game data", last.get(), finished.get(), total, total);
+				}
+			} finally {
+				pool.shutdownNow();
+			}
+			bytesDone = bytes.get();
+			for (Future<Void> f : fs) {
+				try { f.get(); } catch (java.util.concurrent.ExecutionException e) {
+					Throwable c = e.getCause();
+					throw c instanceof Exception ? (Exception) c : e;
+				}
+			}
+			post("Installing game data", "", total, total, total);
+			skippedAll = skipped;
+		} else skippedAll = java.util.Collections.emptySet();
+
+		// saved only after every copy succeeded, so a failed install is retried in full next time;
+		// unreadable assets are left out so they are tried again on the next update
+		java.util.TreeMap<String, String> sorted = new java.util.TreeMap<>();
+		for (Asset a : apk) if (!skippedAll.contains(a.path)) sorted.put(a.path, a.sig());
+		StringBuilder sb = new StringBuilder();
+		for (java.util.Map.Entry<String, String> e : sorted.entrySet()) sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+		if (!sb.toString().trim().equals(readText(idxFile))) writeText(idxFile, sb.toString());
+		android.util.Log.i("csdroid", "asset install: " + total + " of " + apk.size() + " file(s) copied in "
+			+ (System.currentTimeMillis() - t0) + " ms");
+	}
+
+	/** The original way: list every asset through AssetManager and copy all of them in order. Only used
+	 *  when the APK's zip index can't be read. */
+	private void installAllSlow(AssetManager am, File base) throws Exception {
+		List<String> files = new ArrayList<>();
+		for (String r : ROOTS) walk(am, r, files);
+		int total = files.size();
+		startMs = System.currentTimeMillis();
+		bytesDone = 0;
+		post("Installing game data", "", 0, Math.max(1, total), total);
+		for (int i = 0; i < total; i++) {
+			String p = files.get(i);
+			bytesDone += copy(am, p, new File(base, p));
+			long now = System.currentTimeMillis();
+			if (now - lastUi > 120) { lastUi = now; post("Installing game data", p, i + 1, total, total); }
+		}
+		post("Installing game data", "", total, Math.max(1, total), total);
+	}
+
 	private static void walk(AssetManager am, String path, List<String> out) throws Exception {
 		String[] kids = am.list(path);
 		if (kids == null || kids.length == 0) {
@@ -252,10 +380,15 @@ public class AssetLoaderActivity extends Activity {
 
 	private long copy(AssetManager am, String asset, File dst) throws Exception {
 		if (dst.exists() && KEEP.contains(dst.getName())) return 0;
+		try (InputStream in = am.open(asset)) { return copyStream(in, dst); }
+	}
+
+	/** Writes the stream to dst and marks it "bundled" (mtime 1000 ms), which prune() relies on. */
+	private static long copyStream(InputStream in, File dst) throws Exception {
 		File parent = dst.getParentFile();
 		if (parent != null) parent.mkdirs();
 		long total = 0;
-		try (InputStream in = am.open(asset); OutputStream out = new FileOutputStream(dst)) {
+		try (OutputStream out = new FileOutputStream(dst)) {
 			byte[] buf = new byte[1 << 16];
 			int n;
 			while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); total += n; }

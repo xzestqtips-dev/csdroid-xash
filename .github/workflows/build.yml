@@ -3,7 +3,17 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    paths-ignore: ["**.md", "LICENSE*"]
+    # files the build never reads: changing only these should not start two full builds
+    paths-ignore:
+      - "**.md"
+      - "LICENSE*"
+      - "MERGE_NOTES.txt"
+      - "all_fix.sh"
+      - "fix_all.sh"
+      - "fix_defaults.sh"
+      - "headshot_all.sh"
+      - "prune_fix.sh"
+      - "*.patch"
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -30,6 +40,10 @@ jobs:
           git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8 || \
             git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8
           git -C xash3d-fwgs submodule update --init --checkout --depth 1 3rdparty/nanogl 3rdparty/gl4es/gl4es
+          # configure-ninja.py clones these two with full history when they are missing; the same
+          # tag/branch, shallow, is much less to download and gives it the identical source
+          git clone -q --depth 1 --branch release-2.32.8 https://github.com/libsdl-org/SDL xash3d-fwgs/3rdparty/SDL
+          git clone -q --depth 1 --branch mobile_hacks https://github.com/FWGS/hlsdk-portable xash3d-fwgs/3rdparty/hlsdk-portable
           git init -q cs16-client && git -C cs16-client remote add origin https://github.com/FWGS/cs16-client && git -C cs16-client fetch --depth 1 origin 95d69f01dfb117605fe0d5e002f592247bf0875f && git -C cs16-client checkout -q FETCH_HEAD && git -C cs16-client submodule update --init --depth 1 --recursive --jobs 8
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
@@ -50,7 +64,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ matrix.abi }}-${{ hashFiles('kit/overlay/**', 'kit/patch.sh') }}
+          key: gradle-${{ matrix.abi }}-${{ hashFiles('xash3d-fwgs/android/**/*.kts', 'xash3d-fwgs/android/gradle/**', 'kit/overlay/cs16lib/build.gradle.kts') }}
           restore-keys: gradle-${{ matrix.abi }}-
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
