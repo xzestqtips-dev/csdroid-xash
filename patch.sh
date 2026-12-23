@@ -1041,6 +1041,8 @@ PY
 grep -c viewmodel_fov $C/cl_dll/hud.cpp $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
 grep -c ApplyViewModelFov $C/cl_dll/StudioModelRenderer.cpp
 
+python3 overlay/touchedit.py
+
 # 27. background throttle: when the app loses focus the engine keeps a running
 # listen server at full speed (sleeptime 1). On Android that keeps the phone hot,
 # so run at ~10 fps while in the background.
