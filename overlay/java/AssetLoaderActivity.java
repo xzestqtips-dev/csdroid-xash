@@ -150,6 +150,7 @@ public class AssetLoaderActivity extends Activity {
 				refresh();
 			});
 			File media = mediaDir();
+			makeFolders(media);
 			syncMedia(am, media, base, fresh);
 
 			for (String r : ROOTS) {
@@ -566,6 +567,7 @@ public class AssetLoaderActivity extends Activity {
 		long t2 = System.currentTimeMillis();
 
 		runJobs(jobs);
+		syncCfg(media, base);
 
 		StringBuilder mb = new StringBuilder();
 		for (String e : new java.util.TreeSet<>(imported)) mb.append(e).append('\n');
@@ -574,6 +576,82 @@ public class AssetLoaderActivity extends Activity {
 		}
 		android.util.Log.i("csdroid", "media sync: scan " + (t1 - t0) + " ms, compare " + (t2 - t1)
 			+ " ms, copy " + (System.currentTimeMillis() - t2) + " ms, " + jobs.size() + " file(s)");
+	}
+
+	/** Empty folders that show where things go, plus a short guide. */
+	private static void makeFolders(File media) {
+		for (String d : new String[] { "maps", "models", "models/player", "sound", "sprites", "gfx/env", "overviews" })
+			new File(media, "cstrike/" + d).mkdirs();
+		new File(media, "valve").mkdirs();
+		File help = new File(media, "README.txt");
+		if (help.exists()) return;
+		try {
+			writeText(help, "Copy your game files into valve/ and cstrike/, then reopen the app.\n\n"
+				+ "cstrike/                autoexec.cfg, userconfig.cfg, other .cfg files, .wad files\n"
+				+ "cstrike/maps/           .bsp maps (with their .res and .txt files)\n"
+				+ "cstrike/models/         weapon and object models (.mdl)\n"
+				+ "cstrike/models/player/  player skins, one folder per skin\n"
+				+ "cstrike/sound/          sounds (.wav)\n"
+				+ "cstrike/sprites/        sprites (.spr) and HUD text files\n"
+				+ "cstrike/gfx/env/        skyboxes\n"
+				+ "cstrike/overviews/      radar overviews\n");
+		} catch (Exception e) {
+			android.util.Log.e("csdroid", "could not write README", e);
+		}
+	}
+
+	/** cfg files in valve/ and cstrike/ go both ways, so they can be read and edited in the media
+	 *  folder. A media file that was edited or added wins; otherwise the game's copy is written out. */
+	static void syncCfg(File media, File base) {
+		File state = new File(base, ".cfgsync"); // name, media mtime, media size, U(ser) or G(ame)
+		java.util.Map<String, String[]> last = new java.util.HashMap<>();
+		for (String line : readText(state).split("\n")) {
+			String[] v = line.split("\t");
+			if (v.length == 4) last.put(v[0], v);
+		}
+		StringBuilder out = new StringBuilder();
+		for (String r : ROOTS) {
+			File md = new File(media, r), gd = new File(base, r);
+			Set<String> names = new java.util.TreeSet<>();
+			for (File d : new File[] { md, gd }) {
+				String[] l = d.list();
+				if (l != null) for (String n : l) if (n.endsWith(".cfg") && !n.startsWith(".")) names.add(n);
+			}
+			for (String n : names) {
+				File m = new File(md, n), g = new File(gd, n);
+				String rel = r + "/" + n;
+				String[] o = last.get(rel);
+				try {
+					boolean edited = m.isFile() && (o == null
+						|| !o[1].equals(Long.toString(m.lastModified())) || !o[2].equals(Long.toString(m.length())));
+					boolean user = edited || (m.isFile() && o != null && o[3].equals("U"));
+					if (edited || (user && !KEEP.contains(n))) copyCfg(m, g);
+					else if (g.isFile()) copyCfg(g, m);
+					if (m.isFile()) out.append(rel).append('\t').append(m.lastModified()).append('\t')
+						.append(m.length()).append('\t').append(user ? "U" : "G").append('\n');
+				} catch (Exception e) {
+					android.util.Log.e("csdroid", "cfg sync failed: " + rel, e);
+				}
+			}
+		}
+		try { writeText(state, out.toString()); } catch (Exception e) { android.util.Log.e("csdroid", "cfg state write failed", e); }
+	}
+
+	private static void copyCfg(File from, File to) throws Exception {
+		String data = readRaw(from);
+		if (to.isFile() && data.equals(readRaw(to))) return;
+		to.getParentFile().mkdirs();
+		try (FileOutputStream o = new FileOutputStream(to)) { o.write(data.getBytes("ISO-8859-1")); }
+	}
+
+	/** Byte-exact contents (ISO-8859-1 maps every byte to one char). */
+	private static String readRaw(File f) throws Exception {
+		try (InputStream in = new java.io.FileInputStream(f)) {
+			java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+			byte[] b = new byte[4096]; int n;
+			while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+			return bo.toString("ISO-8859-1");
+		}
 	}
 
 	/** Decide what to copy, from the scan alone (private storage is cheap, the media folder is not). */
@@ -586,6 +664,7 @@ public class AssetLoaderActivity extends Activity {
 			String rn = d.getName();
 			listing(dst).put(rn.toLowerCase(Locale.ROOT), rn);
 			if (k.dir) { syncDir(new File(src, n), d, rel + "/" + rn, fresh, jobs); continue; }
+			if (rel.indexOf('/') < 0 && n.endsWith(".cfg")) continue; // two-way, see syncCfg
 			boolean keep = KEEP.contains(n);
 			boolean exists = d.exists();
 			boolean doCopy;
