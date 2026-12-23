@@ -128,7 +128,7 @@ grep -c csdStretch $E/app/src/main/java/su/xash/engine/XashActivity.java
 # next to (and never conflicts with) the official Xash3D FWGS app.
 # namespace stays su.xash.engine so the Java/Kotlin classes are untouched.
 APP_ID="com.counterstrike.android"
-APP_NAME="CS-Droid"
+APP_NAME="Goldclient Mobile"
 sed -i "s|applicationId = \"su.xash.engine\"|applicationId = \"$APP_ID\"|" $E/app/build.gradle.kts
 sed -i "s|<string name=\"app_name\" translatable=\"false\">[^<]*</string>|<string name=\"app_name\" translatable=\"false\">$APP_NAME</string>|" $A/res/values/strings.xml
 rm -rf $A/res/mipmap-anydpi-v26 $A/res/mipmap-*/ic_launcher_foreground.png $A/res/mipmap-*/ic_launcher_round.png

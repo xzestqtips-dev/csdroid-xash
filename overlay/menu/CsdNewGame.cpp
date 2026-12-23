@@ -247,7 +247,7 @@ void CCsdNewGame::LoadValues()
 	if( atoi( m_botCount.GetBuffer( )) <= 0 )
 		m_botCount.SetBuffer( "9" );
 	m_prefix.SetBuffer( CvarOr( "bot_prefix", "" ));
-	m_hostName.SetBuffer( CvarOr( "hostname", "Counter-Strike 1.6" ));
+	m_hostName.SetBuffer( CvarOr( "hostname", "Goldclient Mobile" ));
 	m_maxPlayers.SetBuffer( CvarOr( "maxplayers", "16" ));
 	if( atoi( m_maxPlayers.GetBuffer( )) < 2 )
 		m_maxPlayers.SetBuffer( "16" );

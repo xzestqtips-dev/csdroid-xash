@@ -73,7 +73,7 @@ public class AssetLoaderActivity extends Activity {
 		int[] r0 = readRes();
 		String res = (r0[0] > 0 && r0[1] > 0) ? r0[0] + " x " + r0[1] : "native resolution";
 		pd = new ProgressDialog(this, AlertDialog.THEME_HOLO_DARK);
-		pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
+		pd.setTitle(relaunch ? "Applying resolution" : "Goldclient Mobile");
 		pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
 		pd.setIndeterminate(true);
 		pd.setCancelable(false);
@@ -174,8 +174,8 @@ public class AssetLoaderActivity extends Activity {
 			int[] rr = readRes();
 			int fw = rr[0], fh = rr[1];
 			ui.post(() -> {
-				pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
-				curStatus = "Starting Counter-Strike 1.6";
+				pd.setTitle(relaunch ? "Applying resolution" : "Goldclient Mobile");
+				curStatus = "Starting Goldclient Mobile";
 				curFile = "";
 				pd.setIndeterminate(false);
 				pd.setMax(1);

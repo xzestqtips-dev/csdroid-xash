@@ -1,0 +1,67 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 4d800d0..69b6c5d 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -99,9 +99,9 @@ jobs:
+       - name: Rename APK
+         run: |
+           cd xash3d-fwgs/android/app/build/outputs/apk/release
+-          f=$(ls *.apk | head -1); mv "$f" Counter-Strike-Android-${{ matrix.abi }}.apk
++          f=$(ls *.apk | head -1); mv "$f" Goldclient-Mobile-${{ matrix.abi }}.apk
+       - uses: actions/upload-artifact@v5
+         with:
+-          name: Counter-Strike-Android-${{ matrix.abi }}
+-          path: xash3d-fwgs/android/app/build/outputs/apk/release/Counter-Strike-Android-${{ matrix.abi }}.apk
++          name: Goldclient-Mobile-${{ matrix.abi }}
++          path: xash3d-fwgs/android/app/build/outputs/apk/release/Goldclient-Mobile-${{ matrix.abi }}.apk
+           compression-level: 0
+diff --git a/overlay/java/AssetLoaderActivity.java b/overlay/java/AssetLoaderActivity.java
+index 95cf9ae..1032de8 100644
+--- a/overlay/java/AssetLoaderActivity.java
++++ b/overlay/java/AssetLoaderActivity.java
+@@ -73,7 +73,7 @@ public class AssetLoaderActivity extends Activity {
+ 		int[] r0 = readRes();
+ 		String res = (r0[0] > 0 && r0[1] > 0) ? r0[0] + " x " + r0[1] : "native resolution";
+ 		pd = new ProgressDialog(this, AlertDialog.THEME_HOLO_DARK);
+-		pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
++		pd.setTitle(relaunch ? "Applying resolution" : "Goldclient Mobile");
+ 		pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+ 		pd.setIndeterminate(true);
+ 		pd.setCancelable(false);
+@@ -174,8 +174,8 @@ public class AssetLoaderActivity extends Activity {
+ 			int[] rr = readRes();
+ 			int fw = rr[0], fh = rr[1];
+ 			ui.post(() -> {
+-				pd.setTitle(relaunch ? "Applying resolution" : "CS-Droid");
+-				curStatus = "Starting Counter-Strike 1.6";
++				pd.setTitle(relaunch ? "Applying resolution" : "Goldclient Mobile");
++				curStatus = "Starting Goldclient Mobile";
+ 				curFile = "";
+ 				pd.setIndeterminate(false);
+ 				pd.setMax(1);
+diff --git a/overlay/menu/CsdNewGame.cpp b/overlay/menu/CsdNewGame.cpp
+index 69b6609..4f3d7e9 100644
+--- a/overlay/menu/CsdNewGame.cpp
++++ b/overlay/menu/CsdNewGame.cpp
+@@ -247,7 +247,7 @@ void CCsdNewGame::LoadValues()
+ 	if( atoi( m_botCount.GetBuffer( )) <= 0 )
+ 		m_botCount.SetBuffer( "9" );
+ 	m_prefix.SetBuffer( CvarOr( "bot_prefix", "" ));
+-	m_hostName.SetBuffer( CvarOr( "hostname", "Counter-Strike 1.6" ));
++	m_hostName.SetBuffer( CvarOr( "hostname", "Goldclient Mobile" ));
+ 	m_maxPlayers.SetBuffer( CvarOr( "maxplayers", "16" ));
+ 	if( atoi( m_maxPlayers.GetBuffer( )) < 2 )
+ 		m_maxPlayers.SetBuffer( "16" );
+diff --git a/patch.sh b/patch.sh
+index fb3a2bc..3812273 100644
+--- a/patch.sh
++++ b/patch.sh
+@@ -128,7 +128,7 @@ grep -c csdStretch $E/app/src/main/java/su/xash/engine/XashActivity.java
+ # next to (and never conflicts with) the official Xash3D FWGS app.
+ # namespace stays su.xash.engine so the Java/Kotlin classes are untouched.
+ APP_ID="com.counterstrike.android"
+-APP_NAME="CS-Droid"
++APP_NAME="Goldclient Mobile"
+ sed -i "s|applicationId = \"su.xash.engine\"|applicationId = \"$APP_ID\"|" $E/app/build.gradle.kts
+ sed -i "s|<string name=\"app_name\" translatable=\"false\">[^<]*</string>|<string name=\"app_name\" translatable=\"false\">$APP_NAME</string>|" $A/res/values/strings.xml
+ rm -rf $A/res/mipmap-anydpi-v26 $A/res/mipmap-*/ic_launcher_foreground.png $A/res/mipmap-*/ic_launcher_round.png

@@ -99,9 +99,9 @@ jobs:
       - name: Rename APK
         run: |
           cd xash3d-fwgs/android/app/build/outputs/apk/release
-          f=$(ls *.apk | head -1); mv "$f" Counter-Strike-Android-${{ matrix.abi }}.apk
+          f=$(ls *.apk | head -1); mv "$f" Goldclient-Mobile-${{ matrix.abi }}.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Counter-Strike-Android-${{ matrix.abi }}
-          path: xash3d-fwgs/android/app/build/outputs/apk/release/Counter-Strike-Android-${{ matrix.abi }}.apk
+          name: Goldclient-Mobile-${{ matrix.abi }}
+          path: xash3d-fwgs/android/app/build/outputs/apk/release/Goldclient-Mobile-${{ matrix.abi }}.apk
           compression-level: 0
