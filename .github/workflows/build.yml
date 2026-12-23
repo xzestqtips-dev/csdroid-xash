@@ -3,17 +3,7 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    # files the build never reads: changing only these should not start two full builds
-    paths-ignore:
-      - "**.md"
-      - "LICENSE*"
-      - "MERGE_NOTES.txt"
-      - "all_fix.sh"
-      - "fix_all.sh"
-      - "fix_defaults.sh"
-      - "headshot_all.sh"
-      - "prune_fix.sh"
-      - "*.patch"
+    paths-ignore: ["**.md", "LICENSE*"]
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -40,10 +30,6 @@ jobs:
           git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8 || \
             git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8
           git -C xash3d-fwgs submodule update --init --checkout --depth 1 3rdparty/nanogl 3rdparty/gl4es/gl4es
-          # configure-ninja.py clones these two with full history when they are missing; the same
-          # tag/branch, shallow, is much less to download and gives it the identical source
-          git clone -q --depth 1 --branch release-2.32.8 https://github.com/libsdl-org/SDL xash3d-fwgs/3rdparty/SDL
-          git clone -q --depth 1 --branch mobile_hacks https://github.com/FWGS/hlsdk-portable xash3d-fwgs/3rdparty/hlsdk-portable
           git init -q cs16-client && git -C cs16-client remote add origin https://github.com/FWGS/cs16-client && git -C cs16-client fetch --depth 1 origin 95d69f01dfb117605fe0d5e002f592247bf0875f && git -C cs16-client checkout -q FETCH_HEAD && git -C cs16-client submodule update --init --depth 1 --recursive --jobs 8
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
@@ -64,7 +50,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ matrix.abi }}-${{ hashFiles('xash3d-fwgs/android/**/*.kts', 'xash3d-fwgs/android/gradle/**', 'kit/overlay/cs16lib/build.gradle.kts') }}
+          key: gradle-${{ matrix.abi }}-${{ hashFiles('kit/overlay/**', 'kit/patch.sh', 'kit/decal-flicker-fix.sh', 'kit/quiet-console.sh') }}
           restore-keys: gradle-${{ matrix.abi }}-
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
@@ -72,7 +58,7 @@ jobs:
           key: ccache-${{ matrix.abi }}-ndk${{ env.NDK_VER }}
           max-size: 600M
       - name: Patch
-        run: cp -r kit/overlay . && cp kit/patch.sh . && bash patch.sh
+        run: cp -r kit/overlay . && cp kit/patch.sh kit/decal-flicker-fix.sh kit/quiet-console.sh . && bash patch.sh && bash decal-flicker-fix.sh && bash quiet-console.sh
       - name: Build only ${{ matrix.abi }}
         run: |
           sed -i 's|setOf("armeabi-v7a", "arm64-v8a")|setOf("${{ matrix.abi }}")|' xash3d-fwgs/android/app/build.gradle.kts
@@ -99,9 +85,9 @@ jobs:
       - name: Rename APK
         run: |
           cd xash3d-fwgs/android/app/build/outputs/apk/release
-          f=$(ls *.apk | head -1); mv "$f" Goldclient-Mobile-${{ matrix.abi }}.apk
+          f=$(ls *.apk | head -1); mv "$f" Counter-Strike-Android-${{ matrix.abi }}.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Goldclient-Mobile-${{ matrix.abi }}
-          path: xash3d-fwgs/android/app/build/outputs/apk/release/Goldclient-Mobile-${{ matrix.abi }}.apk
+          name: Counter-Strike-Android-${{ matrix.abi }}
+          path: xash3d-fwgs/android/app/build/outputs/apk/release/Counter-Strike-Android-${{ matrix.abi }}.apk
           compression-level: 0
