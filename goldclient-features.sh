@@ -132,3 +132,6 @@ edit("hud/radar.cpp", [
   '\t}\n\n\tif( cl_radartype->value )\n'),
  ], "CS-Droid: radar scale")
 PY
+
+# more weapon cvars, FastDL retries and missing-file placeholders
+python3 overlay/cs16_features.py

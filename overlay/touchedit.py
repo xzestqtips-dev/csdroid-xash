@@ -192,6 +192,9 @@ static void Touch_DrawGear( void )
 		if( !Q_strcmp( b->command, "touch_enableedit" ))
 			SetBits( b->flags, TOUCH_FL_HIDE );
 
+	if( !touch_gear_tab.value )
+		return;
+
 	Touch_GearRect( &x1, &y1, &x2, &y2 );
 	px = TO_SCRN_X( x1 );
 	py = TO_SCRN_Y( y1 );
@@ -229,7 +232,7 @@ void Touch_Draw( qboolean in_menu )
 	float x1, y1, x2, y2, pad = GRID_X * 0.8f;
 	qboolean inside;
 
-	if( cls.key_dest != key_game || cls.state != ca_active )
+	if( !touch_gear_tab.value || cls.key_dest != key_game || cls.state != ca_active )
 		return false;
 
 	Touch_GearRect( &x1, &y1, &x2, &y2 );
@@ -260,6 +263,10 @@ static int Touch_ControlsEvent( touchEventType type, int fingerID, float x, floa
 		return true;
 
 ''')
+
+if "touch_gear_tab );" not in s:
+    rep("static CVAR_DEFINE_AUTO( touch_in_menu,", 'static CVAR_DEFINE_AUTO( touch_gear_tab, "0", FCVAR_ARCHIVE, "show the small gear tab at the top of the screen (opens the layout editor)" );\nstatic CVAR_DEFINE_AUTO( touch_in_menu,')
+    rep("\tCvar_RegisterVariable( &touch_in_menu );\n", "\tCvar_RegisterVariable( &touch_in_menu );\n\tCvar_RegisterVariable( &touch_gear_tab );\n")
 
 open(p, "w").write(s)
 print("touch editor + gear tab patched")
