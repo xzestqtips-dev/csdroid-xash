@@ -110,7 +110,7 @@ static void V_CalcViewModelSway( ref_params_t *pparams, Vector &origin, Vector &
 	if( !cvOn )
 	{
 		cvOn = gEngfuncs.pfnRegisterVariable( "cl_weaponsway", "1", FCVAR_ARCHIVE );
-		cvAmount = gEngfuncs.pfnRegisterVariable( "cl_weaponsway_amount", "1", FCVAR_ARCHIVE );
+		cvAmount = gEngfuncs.pfnRegisterVariable( "cl_weaponsway_amount", "0.4", FCVAR_ARCHIVE );
 	}
 
 	const float dt = pparams->frametime;

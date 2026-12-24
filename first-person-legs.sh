@@ -68,4 +68,32 @@ edit("cs16-client/cl_dll/GameStudioModelRenderer.cpp", [
  ("\t\tm_pPlayerInfo = NULL;\n\n\t\tif (pplayer->weaponmodel)\n\t\t{\n\t\t\tstudiohdr_t *saveheader = m_pStudioHeader;\n",
   "\t\tm_pPlayerInfo = NULL;\n\n\t\tif (pplayer->weaponmodel && !m_bCsdLegs)\n\t\t{\n\t\t\tstudiohdr_t *saveheader = m_pStudioHeader;\n"),
  ], "m_bCsdLegs = false;")
+# client renderer: with cl_legs only the lower body is drawn: collapse the head and both arms
+# (any bone whose name contains head/arm/hand/finger, plus everything parented to one)
+edit("cs16-client/cl_dll/GameStudioModelRenderer.cpp", [(
+ "\tStudioSaveBones();\n\n\tm_pPlayerInfo->renderframe = m_nFrameCount;\n",
+ "\tStudioSaveBones();\n\n"
+ "\t// CS-Droid: CSD_HIDE_BONES - cl_legs shows the lower body only, no head and no arms\n"
+ "\tif( m_bCsdLegs )\n"
+ "\t{\n"
+ "\t\tstatic bool csd_hide[MAXSTUDIOBONES];\n"
+ "\t\tmstudiobone_t *hb = (mstudiobone_t *)((byte *)m_pStudioHeader + m_pStudioHeader->boneindex);\n"
+ "\t\tfor( int b = 0; b < m_pStudioHeader->numbones && b < MAXSTUDIOBONES; b++ )\n"
+ "\t\t{\n"
+ "\t\t\tchar low[64];\n"
+ "\t\t\tint k = 0;\n"
+ "\t\t\tfor( ; hb[b].name[k] && k < 63; k++ )\n"
+ "\t\t\t\tlow[k] = ( hb[b].name[k] >= 'A' && hb[b].name[k] <= 'Z' ) ? hb[b].name[k] + 32 : hb[b].name[k];\n"
+ "\t\t\tlow[k] = 0;\n"
+ "\t\t\tcsd_hide[b] = strstr( low, \"head\" ) || strstr( low, \"arm\" ) || strstr( low, \"hand\" ) || strstr( low, \"finger\" )\n"
+ "\t\t\t\t|| ( hb[b].parent >= 0 && csd_hide[hb[b].parent] );\n"
+ "\t\t\tif( csd_hide[b] )\n"
+ "\t\t\t{\n"
+ "\t\t\t\tfor( int r = 0; r < 3; r++ )\n"
+ "\t\t\t\t\tfor( int c = 0; c < 3; c++ )\n"
+ "\t\t\t\t\t\t(*m_pbonetransform)[b][r][c] = 0.0f;\n"
+ "\t\t\t}\n"
+ "\t\t}\n"
+ "\t}\n\n"
+ "\tm_pPlayerInfo->renderframe = m_nFrameCount;\n")], "CSD_HIDE_BONES")
 PY
