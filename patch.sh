@@ -1043,7 +1043,6 @@ grep -c ApplyViewModelFov $C/cl_dll/StudioModelRenderer.cpp
 
 python3 overlay/touchedit.py
 python3 overlay/myip.py
-python3 overlay/myip.py
 
 # 27. background throttle: when the app loses focus the engine keeps a running
 # listen server at full speed (sleeptime 1). On Android that keeps the phone hot,
