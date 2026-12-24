@@ -1,0 +1,124 @@
+# Goldclient Mobile
+
+Counter-Strike 1.6 for Android, built on the Xash3D FWGS engine and the open-source cs16-client.
+
+The project aims to make the game playable on a touch screen without giving up the behaviour of the original. It adds a touch layout editor, arbitrary resolutions, a usable console, and a number of fixes for problems specific to phones.
+
+- Editable touch controls that follow the selected resolution
+- Any resolution, scaled to fill the screen, with accurate touch input
+- Console with autocomplete, multi-line input and a translucent background
+- Bug fixes, quality-of-life settings and reduced battery use
+- Updated as issues are found
+
+This is an independent project. It is not affiliated with GoldClient, Valve or the Xash3D FWGS team. Several features were modelled on the changelog published on the GoldClient website and were implemented separately for this build.
+
+## Installation
+
+1. Open the Actions tab of this repository and select the latest successful build.
+2. Download the artifact matching your device: `Goldclient-Mobile-arm64-v8a` for most current phones, `Goldclient-Mobile-armeabi-v7a` for older 32-bit devices.
+3. Extract the archive and install the APK.
+4. Start the application and choose a resolution in the loader. The first start copies the game files and takes a short while.
+
+The package name is `com.goldclient.mobile`. The application installs alongside the official Xash3D app and does not replace it. Settings from other builds are not carried over.
+
+## Changelog
+
+### 🚀 New Features
+
+Display and resolution
+- Any resolution can be selected in the loader or under Options > Video > Video Modes. The image is scaled to the full screen.
+- `csd_stretch 0` keeps the aspect ratio of the chosen resolution and adds black borders.
+- Touch buttons keep their native size at custom resolutions.
+- Menu transitions, button fades and the sliding console are removed.
+- Smooth scaling is the default.
+- The FPS counter is shown in the top-left corner.
+
+Touch controls
+- Layout editor with a dimmed background and one-finger resizing by dragging the corner square.
+- A gear tab at the top edge opens the editor during play.
+- `touch_sensitivity` sets an overall aiming multiplier, equivalent to `sensitivity` on PC.
+- `touch_zoom_sens 1` reduces turning speed while zoomed, using the same scaling as the mouse in CS 1.6.
+- The score button shows the scoreboard while held, and movement continues.
+- Scoped weapons (AWP, Scout, G3SG1, SG550) change zoom once per tap, and the zoom delay is shortened.
+
+Console
+- Command chaining, a translucent background and an autocomplete popup.
+- Every line of a multi-line paste is executed in order.
+- `config.cfg`, `userconfig.cfg` and `autoexec.cfg` are loaded at startup.
+- Unknown-command, read-only and cheat-protection messages from startup configs are hidden until the first frame.
+- Xash3D and client version labels are removed from the menu and the console.
+
+Interface and audio
+- CS 1.6 fonts (Tahoma, Verdana Bold) in the menus and in game.
+- Message of the day and spectator bars matching the Steam client.
+- Crosshair options for sniper weapons and very small crosshairs.
+- Headshot sound, `cl_headshotsound`, under Options > Advanced. It plays only for your own headshot kills.
+- Announcer sounds, `cl_utsounds`, under Options > Advanced: first blood, multikills and killing sprees. Ported from the UTSounds plugin by Lev and works without a server plugin. Disabled by default.
+- Steam voice options: microphone boost and muting of other sounds.
+
+Additions based on the GoldClient changelog
+- A speaker icon is shown on the scoreboard next to players who are talking.
+- Weapon field of view slider, `viewmodel_fov`, under Options > Advanced.
+- `viewmodel_retract` moves the weapon back when close to a wall.
+- `cl_bobamt_vert` and `cl_bobamt_lat` set the strength of weapon bob.
+- `hud_radar_mapscale_dynamic` and `hud_radar_mapscale_dynamic_min` scale the radar to fit all visible teammates and objectives.
+- `hud_saytext_gap` sets the spacing of chat lines.
+- `hud_draw_only_deathnotices` hides the HUD except for the kill feed.
+- `cl_legs 1` draws the player's own body when looking down.
+
+Radar settings
+- `hud_radar_x`, `hud_radar_y`: position offset
+- `hud_radar_color`, `hud_radar_alpha`: background tint and brightness
+- `hud_radar_teamcolor`: colour of teammate markers
+- `hud_radar_dotsize`: marker size
+- `hud_radar_location`: show or hide the location text
+
+Application
+- Separate package name, `com.goldclient.mobile`, and the CS 1.6 icon.
+- `fps_max` works as intended. Brightness, music volume and other defaults follow CS 1.6.
+
+### 🐛 Bug Fixes
+
+- Settings, key binds and sensitivity are saved when the app moves to the background. Previously they were lost when Android ended the process.
+- Touch input is correct when the image is scaled. Touches were previously interpreted at the wrong size.
+- Taps near the screen edges are no longer intercepted by the Android back gesture.
+- `touch.cfg` is stored in native terms, so a layout created at a custom resolution does not affect later native launches.
+- The game surface fills the screen instead of appearing in the top-left corner.
+- Menu 3D previews no longer erase the menu at custom resolutions.
+- The class menu and `default_fov` work at custom resolutions.
+- Decals no longer flicker on walls.
+- Scoped weapons no longer skip a zoom level on a slow tap.
+- Removed the `mainui_english.txt` warning at startup.
+
+### ⚡ Performance
+
+- Menus are rendered at 45 FPS while open (`csd_menu_fps`, 0 disables the limit). Game logic, input and server continue at full rate.
+- When the app loses focus the engine runs at about 10 FPS to reduce heat and battery use.
+- The game pauses when the app is left and resumes on return. A pause set by the player is never undone.
+- Particles that are behind the camera or fully faded are not submitted to the GPU.
+- Sound mixer resampling uses fixed-point arithmetic.
+- Link-time optimisation is enabled.
+- Reduced APK size: English only, training maps removed, unused code and libraries stripped.
+- Touch buttons are drawn in a separate pass at native resolution.
+
+## Frequently used settings
+
+| Setting | Effect |
+| --- | --- |
+| `cl_legs 1` | Show the player's body when looking down |
+| `viewmodel_retract 1` | Move the weapon back near walls |
+| `cl_utsounds 1` | Enable announcer sounds |
+| `hud_radar_mapscale_dynamic 1` | Scale the radar to fit all markers |
+| `hud_draw_only_deathnotices 1` | Show only the kill feed |
+| `csd_stretch 0` | Keep the aspect ratio of the chosen resolution |
+| `csd_menu_fps 0` | Render menus without a frame limit |
+
+## Credits
+
+- [Xash3D FWGS](https://github.com/FWGS/xash3d-fwgs) for the engine
+- The cs16-client project for the client
+- ReGameDLL for the game logic
+- Lev, author of the UTSounds plugin
+- The GoldClient website, for the feature list this project drew from
+
+Counter-Strike is a trademark of Valve Corporation.
