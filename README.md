@@ -60,7 +60,9 @@ Additions based on the GoldClient changelog
 - A speaker icon is shown on the scoreboard next to players who are talking.
 - Weapon field of view slider, `viewmodel_fov`, under Options > Advanced.
 - `viewmodel_retract` moves the weapon back when close to a wall.
-- `cl_bobamt_vert` and `cl_bobamt_lat` set the strength of weapon bob.
+- `cl_bobamt_vert` and `cl_bobamt_lat` set the strength of classic weapon bob.
+- CS:GO-style weapon bob, `cl_csgo_bob 1`. The weapon moves in a smooth figure of eight that follows your speed, fades out when you stop or jump, and the screen no longer bobs. It uses CS:GO's default values: `cl_csgo_bobcycle` 0.98, `cl_csgo_bobup` 0.5, `cl_csgo_bobamt_vert` 0.14 and `cl_csgo_bobamt_lat` 0.33. The amounts are relative to those defaults. Disabled by default.
+- Weapon sway, `cl_weaponsway 1`: the weapon drifts the other way and tilts when you turn, then settles. `cl_weaponsway_amount` sets the strength, and a negative value flips the direction. Weapon lag, `cl_weaponlag`, is now on by default. Sway and lag work with both the classic bob and the CS:GO bob.
 - `hud_radar_mapscale_dynamic` and `hud_radar_mapscale_dynamic_min` scale the radar to fit all visible teammates and objectives.
 - `hud_saytext_gap` sets the spacing of chat lines.
 - `hud_draw_only_deathnotices` hides the HUD except for the kill feed.
@@ -108,6 +110,8 @@ Application
 | `cl_legs 1` | Show the player's body when looking down |
 | `viewmodel_retract 1` | Move the weapon back near walls |
 | `cl_utsounds 1` | Enable announcer sounds |
+| `cl_csgo_bob 1` | Use the CS:GO-style weapon bob |
+| `cl_weaponsway 0` | Turn weapon sway off |
 | `hud_radar_mapscale_dynamic 1` | Scale the radar to fit all markers |
 | `hud_draw_only_deathnotices 1` | Show only the kill feed |
 | `csd_stretch 0` | Keep the aspect ratio of the chosen resolution |
