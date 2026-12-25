@@ -55,6 +55,8 @@ Interface and audio
 - Headshot sound, `cl_headshotsound`, under Options > Advanced. It plays only for your own headshot kills.
 - Announcer sounds, `cl_utsounds`, under Options > Advanced: first blood, multikills and killing sprees. Ported from the UTSounds plugin by Lev and works without a server plugin. Disabled by default.
 - Steam voice options: microphone boost and muting of other sounds.
+- Kill fade, `cl_killfade 1`: the screen flashes blue for about half a second when you kill someone. `cl_killfade_color "R G B"` sets the colour (default `0 0 180`) and `cl_killfade_alpha` the strength from 0 to 255 (default 75). Ported from the Blue Kill Fade plugin and works without a server plugin. Disabled by default.
+- Crosshair opacity, `cl_crosshair_alpha` from 0 to 1, for both the normal and the custom crosshair.
 
 Additions based on the GoldClient changelog
 - A speaker icon is shown on the scoreboard next to players who are talking.
@@ -66,7 +68,8 @@ Additions based on the GoldClient changelog
 - `hud_radar_mapscale_dynamic` and `hud_radar_mapscale_dynamic_min` scale the radar to fit all visible teammates and objectives.
 - `hud_saytext_gap` sets the spacing of chat lines.
 - `hud_draw_only_deathnotices` hides the HUD except for the kill feed.
-- `cl_legs 1` draws the player's own body when looking down.
+- `cl_legs 1` draws the player's own body when looking down. `cl_legs_back` and `cl_legs_up` adjust where the body sits.
+- Options > Advanced > View settings: sliders for the weapon position (`viewmodel_offset_x`, `viewmodel_offset_y`, `viewmodel_offset_z`, each from -5 to 5, with a reset button) and switches for weapon sway, view bob, and health and money on the scoreboard.
 
 Radar settings
 - `hud_radar_x`, `hud_radar_y`: position offset
@@ -89,6 +92,9 @@ Application
 - Menu 3D previews no longer erase the menu at custom resolutions.
 - The class menu and `default_fov` work at custom resolutions.
 - Decals no longer flicker on walls.
+- M4A1 reload animation: the client starts it when the server reports the reload, and no longer replaces a predicted reload animation with idle.
+- Files in the media folder are matched regardless of capital letters, so a skin pack with `Models/Player` is merged into `models/player` instead of being ignored.
+- Weapon sway and CS:GO bob settings are saved. Previously they were reset to their defaults on every start.
 - Scoped weapons no longer skip a zoom level on a slow tap.
 - Removed the `mainui_english.txt` warning at startup.
 
@@ -100,6 +106,8 @@ Application
 - Particles that are behind the camera or fully faded are not submitted to the GPU.
 - Sound mixer resampling uses fixed-point arithmetic.
 - Link-time optimisation is enabled.
+- The app's own files (touch controls, graphics, fonts and radio sounds) are packed into a single compressed file, `valve/extras.pk3`. The APK is about 8 MB smaller and the first start copies one file instead of hundreds. Game data is not included in it.
+- The loader reads each folder once and skips files it has not changed, which shortens the start when the media folder holds many files.
 - Reduced APK size: English only, training maps removed, unused code and libraries stripped.
 - Touch buttons are drawn in a separate pass at native resolution.
 
@@ -112,6 +120,9 @@ Application
 | `cl_utsounds 1` | Enable announcer sounds |
 | `cl_csgo_bob 1` | Use the CS:GO-style weapon bob |
 | `cl_weaponsway 0` | Turn weapon sway off |
+| `cl_killfade 1` | Flash the screen when you kill someone |
+| `cl_crosshair_alpha 0.5` | Make the crosshair half transparent |
+| `viewmodel_offset_x 1` | Move the weapon to the right (y is forward, z is up) |
 | `hud_radar_mapscale_dynamic 1` | Scale the radar to fit all markers |
 | `hud_draw_only_deathnotices 1` | Show only the kill feed |
 | `csd_stretch 0` | Keep the aspect ratio of the chosen resolution |
