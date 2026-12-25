@@ -162,3 +162,5 @@ void V_CalcViewModelLag( ref_params_t *pparams, Vector &origin, Vector &angles )
     open(p,"w").write(s)
 PY
 grep -c "cl_weaponsway" cs16-client/cl_dll/view.cpp
+
+python3 overlay/touch_layer.py
