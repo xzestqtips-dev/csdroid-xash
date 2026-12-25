@@ -1309,3 +1309,8 @@ sed -i 's|CVAR_DEFINE_AUTO( r_decals, "4096"|CVAR_DEFINE_AUTO( r_decals, "512"|'
 sed -i 's|if( touch.precision )|if( 0 ) // CS-Droid: precision look disabled|' xash3d-fwgs/engine/client/input/in_touch.c
 bash overlay/m4a1_reload.sh
 bash overlay/bundle_assets.sh
+
+# CS-Droid: bots default to Normal (the game library's own default is Easy)
+f=cs16-client/3rdparty/ReGameDLL_CS/regamedll/dlls/bot/cs_bot_init.cpp
+sed -i 's|\("bot_difficulty", *\)"0"|\1"1"|' "$f"
+grep -q '"bot_difficulty", *"1"' "$f" || { echo "bot_difficulty default not found"; exit 1; }
