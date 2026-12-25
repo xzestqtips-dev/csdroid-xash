@@ -20,10 +20,10 @@ static void V_CalcCsgoBob( struct ref_params_s *pparams )
 
 	if( !cvCycle )
 	{
-		cvCycle = gEngfuncs.pfnRegisterVariable( "cl_csgo_bobcycle", "0.98", FCVAR_ARCHIVE );
-		cvUp = gEngfuncs.pfnRegisterVariable( "cl_csgo_bobup", "0.5", FCVAR_ARCHIVE );
-		cvVert = gEngfuncs.pfnRegisterVariable( "cl_csgo_bobamt_vert", "0.14", FCVAR_ARCHIVE );
-		cvLat = gEngfuncs.pfnRegisterVariable( "cl_csgo_bobamt_lat", "0.33", FCVAR_ARCHIVE );
+		cvCycle = gEngfuncs.pfnGetCvarPointer( "cl_csgo_bobcycle" );
+		cvUp = gEngfuncs.pfnGetCvarPointer( "cl_csgo_bobup" );
+		cvVert = gEngfuncs.pfnGetCvarPointer( "cl_csgo_bobamt_vert" );
+		cvLat = gEngfuncs.pfnGetCvarPointer( "cl_csgo_bobamt_lat" );
 	}
 
 	const float cycleLen = bound( 0.1f, cvCycle->value, 4.0f );
@@ -69,7 +69,7 @@ static void V_CalcCsgoBob( struct ref_params_s *pparams )
         "\tbob = V_CalcBob ( pparams );\n"
         "\n"
         "\t// CS-Droid: CS:GO bob replaces the 1.6 head and gun bob\n"
-        "\tstatic cvar_t *csgo_bob = gEngfuncs.pfnRegisterVariable( \"cl_csgo_bob\", \"0\", FCVAR_ARCHIVE );\n"
+        "\tstatic cvar_t *csgo_bob = gEngfuncs.pfnGetCvarPointer( \"cl_csgo_bob\" );\n"
         "\tconst bool useCsgoBob = csgo_bob && csgo_bob->value > 0.0f;\n"
         "\tif( useCsgoBob )\n"
         "\t{\n"
@@ -109,8 +109,8 @@ static void V_CalcViewModelSway( ref_params_t *pparams, Vector &origin, Vector &
 
 	if( !cvOn )
 	{
-		cvOn = gEngfuncs.pfnRegisterVariable( "cl_weaponsway", "1", FCVAR_ARCHIVE );
-		cvAmount = gEngfuncs.pfnRegisterVariable( "cl_weaponsway_amount", "0.4", FCVAR_ARCHIVE );
+		cvOn = gEngfuncs.pfnGetCvarPointer( "cl_weaponsway" );
+		cvAmount = gEngfuncs.pfnGetCvarPointer( "cl_weaponsway_amount" );
 	}
 
 	const float dt = pparams->frametime;
@@ -155,6 +155,10 @@ void V_CalcViewModelLag( ref_params_t *pparams, Vector &origin, Vector &angles )
         "\tV_CalcViewModelLag( pparams, view->origin, view->angles );\n\tV_CalcViewModelSway( pparams, view->origin, view->angles );\n")
     # weapon lag on by default
     rep('pfnRegisterVariable( "cl_weaponlag", "0", FCVAR_ARCHIVE )','pfnRegisterVariable( "cl_weaponlag", "1", FCVAR_ARCHIVE )')
+    # Register every setting here, at client start. Registering one later (after config.cfg has
+    # been run) resets it to its default, which is why a saved "off" came back as "on".
+    regs="".join('\n\tgEngfuncs.pfnRegisterVariable( "%s", "%s", FCVAR_ARCHIVE );'%(n,v) for n,v in [("cl_csgo_bob","0"),("cl_csgo_bobcycle","0.98"),("cl_csgo_bobup","0.5"),("cl_csgo_bobamt_vert","0.14"),("cl_csgo_bobamt_lat","0.33"),("cl_weaponsway","1"),("cl_weaponsway_amount","0.4")])
+    rep('pfnRegisterVariable( "cl_weaponlag", "1", FCVAR_ARCHIVE );','pfnRegisterVariable( "cl_weaponlag", "1", FCVAR_ARCHIVE );'+regs)
     open(p,"w").write(s)
 PY
 grep -c "cl_weaponsway" cs16-client/cl_dll/view.cpp
