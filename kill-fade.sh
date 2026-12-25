@@ -77,3 +77,5 @@ t = t.replace(c, '\tgEngfuncs.pfnRegisterVariable( "cl_killfade", "0", FCVAR_ARC
 open(v, "w").write(t)
 print("ok kill fade")
 PY
+
+python3 overlay/kill_assist.py
