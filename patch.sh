@@ -1296,6 +1296,7 @@ python3 overlay/touch_cs_sens.py
 python3 overlay/sniper_zoom.py
 python3 overlay/tap_zoom.py
 python3 overlay/sniper_tap.py
+python3 overlay/radar_circle.py
 bash overlay/no_version.sh
 
 # CS 1.6 defaults, FPS top-left, cfg labels
