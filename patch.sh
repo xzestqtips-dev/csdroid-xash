@@ -1308,6 +1308,7 @@ bash overlay/decal_fix.sh
 sed -i 's|CVAR_DEFINE_AUTO( r_decals, "4096"|CVAR_DEFINE_AUTO( r_decals, "512"|' xash3d-fwgs/engine/client/dll_int/ref_common.c
 sed -i 's|if( touch.precision )|if( 0 ) // CS-Droid: precision look disabled|' xash3d-fwgs/engine/client/input/in_touch.c
 bash overlay/m4a1_reload.sh
+python3 overlay/lan_hint.py
 bash overlay/bundle_assets.sh
 
 # CS-Droid: bots default to Normal (the game library's own default is Easy)

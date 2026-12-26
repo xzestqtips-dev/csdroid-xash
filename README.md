@@ -111,6 +111,19 @@ Application
 - Reduced APK size: English only, training maps removed, unused code and libraries stripped.
 - Touch buttons are drawn in a separate pass at native resolution.
 
+## Playing on a local network
+
+Hosting
+1. Put the devices on the same network. A phone hotspot works: the host turns it on and the others connect to it.
+2. Open New Game, choose a map and the number of players, and start. Bots fill the empty slots.
+3. The address friends need appears on screen when the game starts, for example `connect 192.168.43.1:27015`, and is copied to the clipboard. `myip` in the console shows it again and lists every address of the device. `csd_lanhint 0` turns the on-screen hint off.
+
+Joining
+- Open Find Servers and the LAN list. Hosts on the same network appear there.
+- If a host does not show up, choose Add server and type its address, for example `192.168.43.1:27015`. The server is saved in the list for next time. You can also type the `connect` command from the host in the console.
+
+Both devices must be on the same network. Mobile data and guest Wi-Fi networks that isolate devices will not work.
+
 ## Frequently used settings
 
 | Setting | Effect |
@@ -120,6 +133,7 @@ Application
 | `cl_utsounds 1` | Enable announcer sounds |
 | `cl_csgo_bob 1` | Use the CS:GO-style weapon bob |
 | `cl_weaponsway 0` | Turn weapon sway off |
+| `csd_lanhint 0` | Do not show the join address when hosting |
 | `cl_killfade 1` | Flash the screen when you kill someone |
 | `cl_crosshair_alpha 0.5` | Make the crosshair half transparent |
 | `viewmodel_offset_x 1` | Move the weapon to the right (y is forward, z is up) |
