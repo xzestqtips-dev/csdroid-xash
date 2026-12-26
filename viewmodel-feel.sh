@@ -164,3 +164,4 @@ PY
 grep -c "cl_weaponsway" cs16-client/cl_dll/view.cpp
 
 python3 overlay/xash_res.py
+python3 overlay/xash_res_parity.py

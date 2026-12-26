@@ -26,8 +26,10 @@ The package name is `com.goldclient.mobile`. The application installs alongside 
 ### 🚀 New Features
 
 Display and resolution
-- Any resolution can be selected in the loader or under Options > Video > Video Modes. The image is scaled to the full screen.
-- `csd_stretch 0` keeps the aspect ratio of the chosen resolution and adds black borders.
+- Any resolution can be selected in the loader or under Options > Video > Video Modes. Android scales the image to the full screen, the same way the official Xash3D app does.
+- `csd_resscale <scale>` sets the resolution as a fraction of the screen, like the official app's resolution scale: the width and height are the screen size divided by the scale. `csd_resscale 2` is half the screen, `1` is native, and `0.5` is the smallest value. The game restarts to apply it.
+- The smallest custom resolution is 320 x 200. Anything smaller is refused.
+- The chosen size is passed to the engine as `-width` and `-height`, and is set again if Android changes the size of the picture.
 - Touch buttons keep their native size at custom resolutions.
 - Menu transitions, button fades and the sliding console are removed.
 - Smooth scaling is the default.
@@ -139,7 +141,7 @@ Both devices must be on the same network. Mobile data and guest Wi-Fi networks t
 | `viewmodel_offset_x 1` | Move the weapon to the right (y is forward, z is up) |
 | `hud_radar_mapscale_dynamic 1` | Scale the radar to fit all markers |
 | `hud_draw_only_deathnotices 1` | Show only the kill feed |
-| `csd_stretch 0` | Keep the aspect ratio of the chosen resolution |
+| `csd_resscale 2` | Render at half the screen size |
 | `csd_menu_fps 0` | Render menus without a frame limit |
 
 ## Credits
