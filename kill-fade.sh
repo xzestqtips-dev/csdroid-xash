@@ -79,3 +79,5 @@ print("ok kill fade")
 PY
 
 python3 overlay/kill_assist.py
+
+python3 overlay/auto_switch.py
