@@ -22,6 +22,7 @@ struct RadarMapInfo
 	bool ok;
 	float zoom, ox, oy;
 	int rotated;
+	int retry;
 };
 static RadarMapInfo g_radarMap;
 
@@ -58,7 +59,11 @@ static void Radar_LoadMap( void )
 		base[b - a] = 0;
 
 	if( !strcmp( base, g_radarMap.name ))
-		return;
+	{
+		// no picture yet: look again every few seconds (an overview may just have been made)
+		if( g_radarMap.ok || ++g_radarMap.retry < 180 )
+			return;
+	}
 
 	memset( &g_radarMap, 0, sizeof( g_radarMap ));
 	V_strncpy( g_radarMap.name, base, sizeof( g_radarMap.name ));
