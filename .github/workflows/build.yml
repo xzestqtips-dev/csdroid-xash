@@ -44,13 +44,18 @@ jobs:
       - name: SDK bits
         if: steps.sdk.outputs.cache-hit != 'true'
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "cmake;3.22.1" "ndk;${NDK_VER}" >/dev/null
+      - name: Week number
+        id: week
+        run: echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - name: Cache Gradle
+        # the downloaded libraries do not change with our patches, so keep one cache per week
+        # instead of saving a new one after every push
         uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ matrix.abi }}-${{ hashFiles('kit/overlay/**', 'kit/*.sh') }}
+          key: gradle-${{ matrix.abi }}-${{ steps.week.outputs.w }}
           restore-keys: gradle-${{ matrix.abi }}-
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
@@ -82,7 +87,7 @@ jobs:
         working-directory: xash3d-fwgs/android
         run: |
           set -o pipefail
-          ./gradlew assembleRelease -x lintVitalRelease --no-daemon --parallel --build-cache -Pandroid.injected.signing.store.file=$PWD/debug.keystore -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android 2>&1 | tee ../../build.log
+          ./gradlew assembleRelease -x lintVitalRelease --no-daemon --parallel --build-cache -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pandroid.injected.signing.store.file=$PWD/debug.keystore -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android 2>&1 | tee ../../build.log
       - name: Show errors
         if: failure()
         run: |
