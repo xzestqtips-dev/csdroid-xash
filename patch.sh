@@ -1268,7 +1268,7 @@ grep -c cl_utsounds $C/3rdparty/mainui_cpp/menus/AdvancedControls.cpp
 bash overlay/update.sh
 
 # CS 1.6 in-game fonts, replacing the xash-extras ones copied earlier
-cp overlay/gamefonts/*.fnt $A/assets/
+cp overlay/gamefonts/*.fnt overlay/gamefonts/*.png $A/assets/
 
 # CS 1.6 menu fonts: bundle Tahoma + Verdana Bold so the menu does not fall back to Fira Sans
 mkdir -p $A/assets/gfx/fonts
@@ -1288,6 +1288,7 @@ python3 overlay/steam_motd_spec.py
 python3 overlay/console_multiline.py
 python3 overlay/console_plus.py
 python3 overlay/console_steam.py
+python3 overlay/console_float.py
 
 # class menu at custom resolutions, and default_fov
 python3 overlay/model_preview.py
