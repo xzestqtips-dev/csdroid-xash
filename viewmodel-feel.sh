@@ -168,3 +168,5 @@ python3 overlay/xash_res_parity.py
 
 python3 overlay/xash_res_apk.py
 python3 overlay/xash_res_landscape.py
+
+python3 overlay/auto_overview.py
