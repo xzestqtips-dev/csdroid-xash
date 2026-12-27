@@ -29,7 +29,7 @@ NL = BS + "n"
 edit(C + "hud.cpp", [(
  '\tCVAR_CREATE( "hud_saytext_gap", "0", FCVAR_ARCHIVE );',
  '\tCVAR_CREATE( "hud_saytext_gap", "0", FCVAR_ARCHIVE );\n'
- '\t// CS-Droid: weapon bob / shift cvars\n'
+ '\t/* CS-Droid: weapon bob / shift cvars */\n'
  '\tCVAR_CREATE( "cl_bob_lower_amt", "0", FCVAR_ARCHIVE );\n'
  '\tCVAR_CREATE( "cl_bobstyle", "0", FCVAR_ARCHIVE );\n'
  '\tCVAR_CREATE( "viewmodel_shift", "0", FCVAR_ARCHIVE );\n'
@@ -41,7 +41,7 @@ edit(C + "hud.cpp", [(
 # helper
 edit(C + "view.cpp", [(
  'void V_CalcNormalRefdef ( struct ref_params_s *pparams )\n{',
- '// CS-Droid: cl_minviewmodel - plain, unmodified weapon presentation\n'
+ '/* CS-Droid: cl_minviewmodel - plain, unmodified weapon presentation */\n'
  'static bool CSD_PlainViewmodel( void )\n{\n'
  '\tstatic cvar_t *c = gEngfuncs.pfnGetCvarPointer( "cl_minviewmodel" );\n'
  '\treturn c && c->value > 0.0f;\n}\n\n'
@@ -52,7 +52,7 @@ edit(C + "view.cpp", [(
 edit(C + "view.cpp", [(
  '\t\tview->angles[PITCH] -= bob * 0.3 * lat;\n\t}\n',
  '\t\tview->angles[PITCH] -= bob * 0.3 * lat;\n\t}\n'
- '\t{ // CS-Droid: cl_bobstyle / cl_bob_lower_amt\n'
+ '\t{ /* CS-Droid: cl_bobstyle / cl_bob_lower_amt */\n'
  '\t\tstatic cvar_t *bs = gEngfuncs.pfnGetCvarPointer( "cl_bobstyle" );\n'
  '\t\tstatic cvar_t *bw = gEngfuncs.pfnGetCvarPointer( "cl_bob_lower_amt" );\n'
  '\t\tstatic cvar_t *bv2 = gEngfuncs.pfnGetCvarPointer( "cl_bobamt_vert" );\n'
@@ -60,8 +60,8 @@ edit(C + "view.cpp", [(
  '\t\tfloat vert = bv2 ? bv2->value : 1.0f, lat = bl2 ? bl2->value : 1.0f;\n'
  '\t\tfloat speed = sqrt( pparams->simvel[0] * pparams->simvel[0] + pparams->simvel[1] * pparams->simvel[1] );\n'
  '\t\tfloat frac = min( speed / 250.0f, 1.0f );\n'
- '\t\tint style = ( bs && !CSD_PlainViewmodel( )) ? (int)bs->value : 0;\n\n'
- '\t\t// 0 = classic, 1 = up/down only, 2 = figure eight, 3 = no bob\n'
+ '\t\tint style = ( bs && !CSD_PlainViewmodel( )) ? (int)bs->value : 0;\n\t\tint k;\n\n'
+ '\t\t/* 0 = classic, 1 = up/down only, 2 = figure eight, 3 = no bob */\n'
  '\t\tif( style == 1 || style == 3 )\n\t\t{\n'
  '\t\t\tview->angles[YAW]   += bob * 0.5 * lat;\n'
  '\t\t\tview->angles[ROLL]  += bob * 1 * lat;\n'
@@ -69,8 +69,8 @@ edit(C + "view.cpp", [(
  '\t\tif( style == 3 )\n\t\t\tview->origin[2] -= bob * vert;\n'
  '\t\tif( style == 2 )\n\t\t{\n'
  '\t\t\tfloat sway = sin( pparams->time * 8.8f ) * frac * 0.6f;\n'
- '\t\t\tfor( int k = 0; k < 3; k++ )\n\t\t\t\tview->origin[k] += pparams->right[k] * sway;\n\t\t}\n\n'
- '\t\t// the weapon sinks a little while you move on the ground\n'
+ '\t\t\tfor( k = 0; k < 3; k++ )\n\t\t\t\tview->origin[k] += pparams->right[k] * sway;\n\t\t}\n\n'
+ '\t\t/* the weapon sinks a little while you move on the ground */\n'
  '\t\tif( bw && bw->value != 0.0f && pparams->onground && !CSD_PlainViewmodel( ))\n'
  '\t\t\tview->origin[2] -= bw->value * frac;\n'
  '\t}\n')],
@@ -79,20 +79,20 @@ edit(C + "view.cpp", [(
 # viewmodel_shift (before the retract block)
 edit(C + "view.cpp", [(
  '\t// CS-Droid: viewmodel_retract - pull the weapon back',
- '\t{ // CS-Droid: viewmodel_shift - the weapon slides sideways while you strafe\n'
+ '\t{ /* CS-Droid: viewmodel_shift - the weapon slides sideways while you strafe */\n'
  '\t\tstatic cvar_t *sh = gEngfuncs.pfnGetCvarPointer( "viewmodel_shift" );\n'
  '\t\tstatic cvar_t *sl = gEngfuncs.pfnGetCvarPointer( "viewmodel_shift_left_amt" );\n'
  '\t\tstatic cvar_t *sr = gEngfuncs.pfnGetCvarPointer( "viewmodel_shift_right_amt" );\n'
  '\t\tstatic float cur = 0.0f;\n'
- '\t\tfloat target = 0.0f;\n\n'
+ '\t\tfloat target = 0.0f;\n\t\tint k;\n\n'
  '\t\tif( sh && sh->value > 0.0f && pparams->health > 0 && !CSD_PlainViewmodel( ))\n\t\t{\n'
  '\t\t\tfloat f = DotProduct( pparams->simvel, pparams->right ) / 250.0f;\n\n'
  '\t\t\tf = max( -1.0f, min( f, 1.0f ));\n'
- '\t\t\t// strafing right moves the weapon left, strafing left moves it right\n'
+ '\t\t\t/* strafing right moves the weapon left, strafing left moves it right */\n'
  '\t\t\ttarget = f > 0.0f ? -f * ( sr ? sr->value : 1.5f ) : -f * ( sl ? sl->value : 1.5f );\n\t\t}\n\n'
  '\t\tcur += ( target - cur ) * min( pparams->frametime * 12.0f, 1.0f );\n\n'
  '\t\tif( cur > 0.001f || cur < -0.001f )\n'
- '\t\t{\n\t\t\tfor( int k = 0; k < 3; k++ )\n\t\t\t\tview->origin[k] += pparams->right[k] * cur;\n\t\t}\n\t}\n\n'
+ '\t\t{\n\t\t\tfor( k = 0; k < 3; k++ )\n\t\t\t\tview->origin[k] += pparams->right[k] * cur;\n\t\t}\n\t}\n\n'
  '\t// CS-Droid: viewmodel_retract - pull the weapon back')],
  "CS-Droid: viewmodel_shift")
 
@@ -110,7 +110,7 @@ edit(C + "view.cpp", [
 H = E + "common/http/net_http_xash.c"
 edit(H, [
  ('\tqboolean url_in_server;\n\ttlsctx_t *tls;\n',
-  '\tqboolean url_in_server;\n\ttlsctx_t *tls;\n\tint retries;\t// CS-Droid: tries so far on the current server\n\tqboolean no_retry;\t// CS-Droid: the server said the file does not exist\n'),
+  '\tqboolean url_in_server;\n\ttlsctx_t *tls;\n\tint retries;\t/* CS-Droid: tries so far on the current server */\n\tqboolean no_retry;\t/* CS-Droid: the server said the file does not exist */\n'),
  ('static CVAR_DEFINE_AUTO( http_max_redirects,',
   'static CVAR_DEFINE_AUTO( cl_download_retries, "3", FCVAR_ARCHIVE | FCVAR_PRIVILEGED, "times to retry a failed download on the same server before trying the next one" );\n'
   'static CVAR_DEFINE_AUTO( cl_download_enable_gzip, "1", FCVAR_ARCHIVE | FCVAR_PRIVILEGED, "ask download servers for gzip compressed files" );\n'
@@ -120,7 +120,7 @@ edit(H, [
  ('\t\t\t"User-Agent: %s' + BS + 'r' + NL + '"\n\t\t\t"Accept-Encoding: gzip, deflate' + BS + 'r' + NL + '"\n\t\t\t"Accept: */*' + BS + 'r' + NL + BS + 'r' + NL + '",\n\t\t\tfile->server->path, path_suffix,\n\t\t\tfile->server->host, file->server->port,\n\t\t\tuseragent );',
   '\t\t\t"User-Agent: %s' + BS + 'r' + NL + '"\n\t\t\t"%s"\n\t\t\t"Accept: */*' + BS + 'r' + NL + BS + 'r' + NL + '",\n\t\t\tfile->server->path, path_suffix,\n\t\t\tfile->server->host, file->server->port,\n\t\t\tuseragent,\n\t\t\tcl_download_enable_gzip.value ? "Accept-Encoding: gzip, deflate' + BS + 'r' + NL + '" : "" );'),
  ('\t\t// switch to next fastdl server if present\n\t\tif( file->server )\n\t\t{\n',
-  '\t\t// CS-Droid: cl_download_retries - try the same server again first\n'
+  '\t\t/* CS-Droid: cl_download_retries - try the same server again first */\n'
   '\t\tif( file->server && !file->no_retry && file->retries < (int)cl_download_retries.value )\n\t\t{\n'
   '\t\t\tfile->retries++;\n'
   '\t\t\tCon_Printf( S_WARN "retrying %s (%d/%d)' + NL + '", file->path, file->retries, (int)cl_download_retries.value );\n'
@@ -140,7 +140,7 @@ edit(M, [
  ('\tCvar_RegisterVariable( &cl_download_ingame );\n',
   '\tCvar_RegisterVariable( &cl_download_ingame );\n\tCvar_RegisterVariable( &cl_missing_fallback );\n'),
  ('qboolean CL_PrecacheResources( void )\n{',
-  '// CS-Droid: stand-in for a model or sprite that is missing\n'
+  '/* CS-Droid: stand-in for a model or sprite that is missing */\n'
   'static const char *CL_PlaceholderModel( const char *name )\n{\n'
   '\tconst char *ext = COM_FileExtension( name );\n\n'
   '\tif( !Q_stricmp( ext, "spr" ))\n\t\treturn "sprites/white.spr";\n'

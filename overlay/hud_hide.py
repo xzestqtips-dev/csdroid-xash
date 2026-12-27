@@ -32,7 +32,7 @@ HIDE = [  # cvar, HUD member(s)
 
 edit(C + "hud.cpp", [(
  '\tCVAR_CREATE( "hud_saytext_gap", "0", FCVAR_ARCHIVE );',
- '\tCVAR_CREATE( "hud_saytext_gap", "0", FCVAR_ARCHIVE );\n\t// CS-Droid: hud_hide_* - switch single HUD elements off\n' +
+ '\tCVAR_CREATE( "hud_saytext_gap", "0", FCVAR_ARCHIVE );\n\t/* CS-Droid: hud_hide_* - switch single HUD elements off */\n' +
  "".join('\tCVAR_CREATE( "%s", "0", FCVAR_ARCHIVE );\n' % c for c, _ in HIDE).rstrip("\n"))],
  "CS-Droid: hud_hide_* - switch")
 
@@ -43,5 +43,5 @@ for c, members in HIDE:
     body += '\t\t\t\t\tif( %s && %s->value && ( %s ))\n\t\t\t\t\t\tcontinue;\n' % (c, c, cond)
 edit(C + "hud_redraw.cpp", [(
  '\t\t\t\tpList->p->Draw( flTime );\n',
- '\t\t\t\t{ // CS-Droid: hud_hide_*\n' + body + '\t\t\t\t}\n\t\t\t\tpList->p->Draw( flTime );\n')],
- "CS-Droid: hud_hide_*\n")
+ '\t\t\t\t{ /* CS-Droid: hud_hide_* */\n' + body + '\t\t\t\t}\n\t\t\t\tpList->p->Draw( flTime );\n')],
+ "CS-Droid: hud_hide_* */")
