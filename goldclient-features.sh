@@ -135,3 +135,4 @@ PY
 
 # more weapon cvars, FastDL retries and missing-file placeholders
 python3 overlay/cs16_features.py
+python3 overlay/hud_hide.py
