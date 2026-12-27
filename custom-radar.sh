@@ -101,3 +101,5 @@ assert n == 4, n
 open(p, "w").write(s)
 print("ok custom radar")
 PY
+
+python3 overlay/hud_glow.py
