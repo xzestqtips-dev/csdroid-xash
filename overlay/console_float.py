@@ -183,7 +183,10 @@ qboolean Con_FloatTouch( int type, int finger, int x, int y )
 		con.mouse_y = y;
 
 		if( match >= 0 )
-			con_floatmode = 7, con_floatlasty = match;
+		{
+			con_floatmode = 7;
+			con_floatlasty = match;
+		}
 		else if( CS_In( &cst.close, x, y )) con_floatmode = 4;
 		else if( CS_In( &cst.submit, x, y )) con_floatmode = 5;
 		else if( Con_SteamScrollClick( x, y )) con_floatmode = 0;
@@ -240,7 +243,7 @@ qboolean Con_FloatTouch( int type, int finger, int x, int y )
 			Key_Console( K_ENTER );
 			Con_FloatFocus( );
 		}
-		else if( con_floatmode == 6 || con_floatmode == 3 && abs( y - con_floatlasty ) < con.curFont->charHeight )
+		else if( con_floatmode == 6 || ( con_floatmode == 3 && abs( y - con_floatlasty ) < con.curFont->charHeight ))
 		{
 			// plain tap on the window: type into it
 			if( con_floatmode == 6 || CS_In( &cst.hist, x, y ))
