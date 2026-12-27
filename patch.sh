@@ -1292,6 +1292,7 @@ python3 overlay/console_plus.py
 python3 overlay/model_preview.py
 
 python3 overlay/no_xash_label.py
+python3 overlay/no_xash_names.py
 python3 overlay/touch_cs_sens.py
 python3 overlay/sniper_zoom.py
 python3 overlay/tap_zoom.py
