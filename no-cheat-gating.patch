@@ -1,0 +1,70 @@
+diff --git a/no-recoil-anim.sh b/no-recoil-anim.sh
+index 13090f0..f7d3464 100644
+--- a/no-recoil-anim.sh
++++ b/no-recoil-anim.sh
+@@ -4,10 +4,7 @@
+ # When on, the viewmodel's firing animation is not played for guns (no kick/recoil motion of the
+ # weapon model). Knife swings, reloads and draws still animate. Sound, muzzle flash, tracers and
+ # the real recoil (aim punch, spread) are unchanged, so gameplay is the same.
+-# The setting is cheat-protected (FCVAR_CHEAT, bit 15): on any remote server that has sv_cheats 0 the
+-# engine resets it to 0 when you connect and refuses changes ("cl_norecoilanim is cheat protected").
+-# Offline games (singleplayer, bots, your own listen server) are not affected. It stays off after you
+-# leave such a server until you set it to 1 again.
++# It is a plain saved setting and works on every server, with no sv_cheats needed.
+ python3 - <<'PY'
+ import glob, re
+ 
+@@ -24,7 +21,7 @@ if "cl_norecoilanim" not in s:
+     if s.count(a) != 1:
+         print("WARN no-recoil-anim: viewmodel_fov anchor not found, skipped")
+         raise SystemExit
+-    wr(p, s.replace(a, a + '\n\tCVAR_CREATE( "cl_norecoilanim", "0", FCVAR_ARCHIVE | ( 1 << 15 )); // CS-Droid: no weapon fire animation; 1<<15 = FCVAR_CHEAT (off on servers without sv_cheats)', 1))
++    wr(p, s.replace(a, a + '\n\tCVAR_CREATE( "cl_norecoilanim", "0", FCVAR_ARCHIVE ); // CS-Droid: no weapon fire animation', 1))
+ 
+ # 2) wrapper, defined once at the end of ammo.cpp
+ p = C + "ammo.cpp"
+diff --git a/overlay/particle_hider.py b/overlay/particle_hider.py
+index 4ab4c51..7f9a744 100644
+--- a/overlay/particle_hider.py
++++ b/overlay/particle_hider.py
+@@ -1,7 +1,6 @@
+ # Particle hider: cl_hide_* console settings that switch single effects off.
+-# The settings are cheat protected (FCVAR_CHEAT, 1 << 15): on a remote server with sv_cheats 0 the
+-# engine resets them to 0 when you connect, so they only work offline, on your own server, or where
+-# sv_cheats is on. Grenade effects (smoke grenade, HE explosion, flash) are never touched.
++# Plain saved settings: they work on every server, with no sv_cheats needed.
++# Grenade effects (smoke grenade, HE explosion, flash) are never touched, so they always show.
+ # A step whose anchor is missing is skipped with a WARN line instead of failing the build.
+ import re
+ 
+@@ -30,16 +29,16 @@ def edit(path, pairs, tag, count=1):
+ 
+ C = "cs16-client/cl_dll/"
+ E = "xash3d-fwgs/engine/"
+-CHEAT = "FCVAR_ARCHIVE | ( 1 << 15 )"
++CHEAT = "FCVAR_ARCHIVE"
+ DECL = "int CSD_HideFx( int which ); /* CS-Droid: particle hider */\n"
+ 
+ # ---- the client settings
+ names = ["cl_hide_muzzleflash", "cl_hide_muzzlesmoke", "cl_hide_sparks", "cl_hide_wallpuffs", "cl_hide_shells"]
+ edit(C + "hud.cpp", [(
+  '\tCVAR_CREATE( "cl_minviewmodel", "0", FCVAR_ARCHIVE );',
+- '\tCVAR_CREATE( "cl_minviewmodel", "0", FCVAR_ARCHIVE );\n\t/* CS-Droid: particle hider, cheat protected */\n' +
++ '\tCVAR_CREATE( "cl_minviewmodel", "0", FCVAR_ARCHIVE );\n\t/* CS-Droid: particle hider settings */\n' +
+  "".join('\tCVAR_CREATE( "%s", "0", %s );\n' % (n, CHEAT) for n in names).rstrip("\n"))],
+- "CS-Droid: particle hider, cheat protected")
++ "CS-Droid: particle hider settings")
+ 
+ # ---- one helper, defined once at the end of ammo.cpp
+ try:
+@@ -118,8 +117,8 @@ edit(C + "include/eventscripts.h", [(
+ # ---- blood is made by the engine (server messages), so it is hidden there
+ edit(E + "client/cl_tent.c", [
+  ("void CL_InitTempEnts( void )\n{\n",
+-  "/* CS-Droid: particle hider - blood. Cheat protected like the client settings. */\n"
+-  'static CVAR_DEFINE_AUTO( cl_hide_blood, "0", FCVAR_ARCHIVE | FCVAR_CHEAT, "hide blood particles (needs sv_cheats on remote servers)" );\n\n'
++  "/* CS-Droid: particle hider - blood */\n"
++  'static CVAR_DEFINE_AUTO( cl_hide_blood, "0", FCVAR_ARCHIVE, "hide blood particles" );\n\n'
+   "void CL_InitTempEnts( void )\n{\n\tCvar_RegisterVariable( &cl_hide_blood );\n"),
+  ("\t\tif( type == TE_BLOOD ) R_Blood( pos, pos2, color, count );\n\t\telse R_BloodStream( pos, pos2, color, count );\n",
+   "\t\tif( cl_hide_blood.value ) break;\n\t\tif( type == TE_BLOOD ) R_Blood( pos, pos2, color, count );\n\t\telse R_BloodStream( pos, pos2, color, count );\n"),

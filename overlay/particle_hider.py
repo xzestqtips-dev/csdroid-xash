@@ -1,7 +1,6 @@
 # Particle hider: cl_hide_* console settings that switch single effects off.
-# The settings are cheat protected (FCVAR_CHEAT, 1 << 15): on a remote server with sv_cheats 0 the
-# engine resets them to 0 when you connect, so they only work offline, on your own server, or where
-# sv_cheats is on. Grenade effects (smoke grenade, HE explosion, flash) are never touched.
+# Plain saved settings: they work on every server, with no sv_cheats needed.
+# Grenade effects (smoke grenade, HE explosion, flash) are never touched, so they always show.
 # A step whose anchor is missing is skipped with a WARN line instead of failing the build.
 import re
 
@@ -30,16 +29,16 @@ def edit(path, pairs, tag, count=1):
 
 C = "cs16-client/cl_dll/"
 E = "xash3d-fwgs/engine/"
-CHEAT = "FCVAR_ARCHIVE | ( 1 << 15 )"
+CHEAT = "FCVAR_ARCHIVE"
 DECL = "int CSD_HideFx( int which ); /* CS-Droid: particle hider */\n"
 
 # ---- the client settings
 names = ["cl_hide_muzzleflash", "cl_hide_muzzlesmoke", "cl_hide_sparks", "cl_hide_wallpuffs", "cl_hide_shells"]
 edit(C + "hud.cpp", [(
  '\tCVAR_CREATE( "cl_minviewmodel", "0", FCVAR_ARCHIVE );',
- '\tCVAR_CREATE( "cl_minviewmodel", "0", FCVAR_ARCHIVE );\n\t/* CS-Droid: particle hider, cheat protected */\n' +
+ '\tCVAR_CREATE( "cl_minviewmodel", "0", FCVAR_ARCHIVE );\n\t/* CS-Droid: particle hider settings */\n' +
  "".join('\tCVAR_CREATE( "%s", "0", %s );\n' % (n, CHEAT) for n in names).rstrip("\n"))],
- "CS-Droid: particle hider, cheat protected")
+ "CS-Droid: particle hider settings")
 
 # ---- one helper, defined once at the end of ammo.cpp
 try:
@@ -118,8 +117,8 @@ edit(C + "include/eventscripts.h", [(
 # ---- blood is made by the engine (server messages), so it is hidden there
 edit(E + "client/cl_tent.c", [
  ("void CL_InitTempEnts( void )\n{\n",
-  "/* CS-Droid: particle hider - blood. Cheat protected like the client settings. */\n"
-  'static CVAR_DEFINE_AUTO( cl_hide_blood, "0", FCVAR_ARCHIVE | FCVAR_CHEAT, "hide blood particles (needs sv_cheats on remote servers)" );\n\n'
+  "/* CS-Droid: particle hider - blood */\n"
+  'static CVAR_DEFINE_AUTO( cl_hide_blood, "0", FCVAR_ARCHIVE, "hide blood particles" );\n\n'
   "void CL_InitTempEnts( void )\n{\n\tCvar_RegisterVariable( &cl_hide_blood );\n"),
  ("\t\tif( type == TE_BLOOD ) R_Blood( pos, pos2, color, count );\n\t\telse R_BloodStream( pos, pos2, color, count );\n",
   "\t\tif( cl_hide_blood.value ) break;\n\t\tif( type == TE_BLOOD ) R_Blood( pos, pos2, color, count );\n\t\telse R_BloodStream( pos, pos2, color, count );\n"),

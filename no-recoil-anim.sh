@@ -4,10 +4,7 @@
 # When on, the viewmodel's firing animation is not played for guns (no kick/recoil motion of the
 # weapon model). Knife swings, reloads and draws still animate. Sound, muzzle flash, tracers and
 # the real recoil (aim punch, spread) are unchanged, so gameplay is the same.
-# The setting is cheat-protected (FCVAR_CHEAT, bit 15): on any remote server that has sv_cheats 0 the
-# engine resets it to 0 when you connect and refuses changes ("cl_norecoilanim is cheat protected").
-# Offline games (singleplayer, bots, your own listen server) are not affected. It stays off after you
-# leave such a server until you set it to 1 again.
+# It is a plain saved setting and works on every server, with no sv_cheats needed.
 python3 - <<'PY'
 import glob, re
 
@@ -24,7 +21,7 @@ if "cl_norecoilanim" not in s:
     if s.count(a) != 1:
         print("WARN no-recoil-anim: viewmodel_fov anchor not found, skipped")
         raise SystemExit
-    wr(p, s.replace(a, a + '\n\tCVAR_CREATE( "cl_norecoilanim", "0", FCVAR_ARCHIVE | ( 1 << 15 )); // CS-Droid: no weapon fire animation; 1<<15 = FCVAR_CHEAT (off on servers without sv_cheats)', 1))
+    wr(p, s.replace(a, a + '\n\tCVAR_CREATE( "cl_norecoilanim", "0", FCVAR_ARCHIVE ); // CS-Droid: no weapon fire animation', 1))
 
 # 2) wrapper, defined once at the end of ammo.cpp
 p = C + "ammo.cpp"
