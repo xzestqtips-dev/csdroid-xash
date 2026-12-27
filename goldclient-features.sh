@@ -137,3 +137,4 @@ PY
 python3 overlay/cs16_features.py
 python3 overlay/hud_hide.py
 python3 overlay/particle_hider.py
+python3 overlay/scoreboard_cs16.py
