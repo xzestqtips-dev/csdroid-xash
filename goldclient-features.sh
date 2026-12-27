@@ -104,8 +104,8 @@ edit("hud/radar.cpp", [
   '// CS-Droid: radar scale, recomputed every frame in Draw (hud_radar_mapscale_dynamic)\nstatic float g_csd_radar_scale = 32.0f;\n\nint CHudRadar::Draw(float flTime)\n{'),
  ('Vector CHudRadar::WorldToRadar(const Vector vPlayerOrigin, const Vector vObjectOrigin, const Vector vAngles  )\n{\n\tVector2D diff = vObjectOrigin.Make2D() - vPlayerOrigin.Make2D();\n\tconst float RADAR_SCALE = 32.0f;\n',
   'Vector CHudRadar::WorldToRadar(const Vector vPlayerOrigin, const Vector vObjectOrigin, const Vector vAngles  )\n{\n\tVector2D diff = vObjectOrigin.Make2D() - vPlayerOrigin.Make2D();\n\tconst float RADAR_SCALE = g_csd_radar_scale;\n'),
- ('\tint iTeamNumber = g_PlayerExtraInfo[ gHUD.m_Scoreboard.m_iPlayerNum ].teamnumber;\n\tint r, g, b;\n\n\tif( cl_radartype->value )\n',
-  '\tint iTeamNumber = g_PlayerExtraInfo[ gHUD.m_Scoreboard.m_iPlayerNum ].teamnumber;\n\tint r, g, b;\n\n'
+ ('\tif( cl_radartype->value )\n\t{\n\t\tSPR_Set(m_hRadarOpaque.spr, 200, 200, 200);\n',
+  ''
   '\t{ // CS-Droid: zoom the radar so the farthest teammate / bomb / hostage still fits\n'
   '\t\tstatic cvar_t *dyn = gEngfuncs.pfnGetCvarPointer( "hud_radar_mapscale_dynamic" );\n'
   '\t\tstatic cvar_t *dmin = gEngfuncs.pfnGetCvarPointer( "hud_radar_mapscale_dynamic_min" );\n'
@@ -129,7 +129,7 @@ edit("hud/radar.cpp", [
   '\t\t\tfloat minscale = 32.0f * ( dmin ? max( dmin->value, 0.01f ) : 0.35f );\n'
   '\t\t\tg_csd_radar_scale = max( farthest / ( iMaxRadius - 2 ), minscale );\n'
   '\t\t}\n'
-  '\t}\n\n\tif( cl_radartype->value )\n'),
+  '\t}\n\n\tif( cl_radartype->value )\n\t{\n\t\tSPR_Set(m_hRadarOpaque.spr, 200, 200, 200);\n'),
  ], "CS-Droid: radar scale")
 PY
 
