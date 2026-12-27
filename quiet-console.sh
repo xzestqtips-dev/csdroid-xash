@@ -27,3 +27,5 @@ edit("cs16-client/3rdparty/mainui_cpp/MenuStrings.cpp", [
 ])
 PY
 grep -c "CS-Droid: quiet" xash3d-fwgs/engine/common/cmd.c xash3d-fwgs/engine/common/cvar.c cs16-client/3rdparty/mainui_cpp/MenuStrings.cpp
+
+python3 overlay/touch_backup.py
