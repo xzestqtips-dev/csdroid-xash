@@ -41,9 +41,15 @@ static qboolean Con_FloatShown( void )
 
 static void Con_FloatOpen( void )
 {
-\tcon_float = true;
-\tcon_floatfocus = true;
-\tKey_EnableTextInput( true, true );
+\tif( con_float && Con_FloatShown( ))
+\t{
+\t\t// already open: a second toggle brings up the keyboard
+\t\tcon_floatfocus = true;
+\t\tKey_EnableTextInput( true, true );
+\t\treturn;
+\t}
+
+\tcon_float = true; // no keyboard until the entry box is tapped
 }
 
 // the window or the full-screen console is on screen
@@ -191,8 +197,9 @@ qboolean Con_FloatTouch( int type, int finger, int x, int y )
 		else if( CS_In( &cst.submit, x, y )) con_floatmode = 5;
 		else if( Con_SteamScrollClick( x, y )) con_floatmode = 0;
 		else if( Con_SteamDragStart( x, y )) con_floatmode = cs_drag;
+		else if( CS_In( &cst.entry, x, y )) con_floatmode = 6;
 		else if( CS_In( &cst.hist, x, y )) con_floatmode = 3;
-		else con_floatmode = 6;
+		else con_floatmode = 8;
 
 		return true;
 	}
@@ -207,12 +214,9 @@ qboolean Con_FloatTouch( int type, int finger, int x, int y )
 	{
 		if( cs_drag )
 			Con_SteamDragMove( x, y );
-		else if( con_floatmode == 3 || con_floatmode == 6 )
+		else if( con_floatmode == 3 )
 		{
 			int row = Q_max( 1, con.curFont->charHeight );
-
-			if( con_floatmode == 6 && abs( y - con_floatlasty ) > row )
-				con_floatmode = 3;
 
 			// the text follows the finger
 			while( con_floatmode == 3 && y - con_floatlasty >= row )
@@ -241,14 +245,9 @@ qboolean Con_FloatTouch( int type, int finger, int x, int y )
 		if( con_floatmode == 5 && CS_In( &cst.submit, x, y ))
 		{
 			Key_Console( K_ENTER );
-			Con_FloatFocus( );
 		}
-		else if( con_floatmode == 6 || ( con_floatmode == 3 && abs( y - con_floatlasty ) < con.curFont->charHeight ))
-		{
-			// plain tap on the window: type into it
-			if( con_floatmode == 6 || CS_In( &cst.hist, x, y ))
-				Con_FloatFocus( );
-		}
+		else if( con_floatmode == 6 && CS_In( &cst.entry, x, y ))
+			Con_FloatFocus( ); // tap on the entry box: type
 		else if( con_floatmode == 7 )
 		{
 			Con_UseMatch( con_floatlasty, " " );

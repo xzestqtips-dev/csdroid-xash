@@ -41,7 +41,7 @@ if "con_steamfont" not in s:
 	con_stdfont = fontSize;
 
 	// Steam console font: stretched Tahoma, sized from the screen height
-	con_steamu = refState.height / 382.0f;
+	con_steamu = Q_min( refState.height / 382.0f, refState.width / 640.0f );  // 4:3 screens: keep the window inside the width
 	con_steamk = bound( 1, (int)( con_steamu + 0.5f ), 4 );
 	Con_SteamLoadFont( Cvar_VariableString( "con_charset" ), &con_fontrender );
 
