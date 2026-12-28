@@ -930,6 +930,21 @@ open(p, "w").write(s)
 PY
 grep -q "fully faded" xash3d-fwgs/ref/gl/gl_rpart.c
 
+# radar lag: the client got the local player's entity origin, which is interpolated cl_interp
+# seconds in the past, while the camera uses the predicted origin. Give the client the predicted
+# one (what the GoldSrc engine does), so the radar moves with the view.
+python3 - <<'PY'
+p = "xash3d-fwgs/engine/client/cl_main.c"
+s = open(p).read()
+a = "\tclient_data_t\tcdat =\n\t{\n\t\t.viewangles = Vec3( cl.viewangles ),\n\t\t.origin = Vec3( clgame.entities[cl.viewentity].origin ),\n"
+b = ("\t// CS-Droid: predicted origin while looking through our own eyes, not the delayed entity origin\n"
+     "\tconst float *cdorg = ( cl.viewentity == cl.playernum + 1 ) ? cl.simorg : clgame.entities[cl.viewentity].origin;\n\n"
+     "\tclient_data_t\tcdat =\n\t{\n\t\t.viewangles = Vec3( cl.viewangles ),\n\t\t.origin = Vec3( cdorg ),\n")
+assert s.count(a) == 1
+open(p, "w").write(s.replace(a, b, 1))
+PY
+grep -q "cdorg" xash3d-fwgs/engine/client/cl_main.c
+
 # movement joystick under the finger, only while moving. The engine default is 0 (hidden),
 # which is what you get whenever no layout sets it.
 sed -i 's/touch_move_indicator, "0\.0"/touch_move_indicator, "3"/' xash3d-fwgs/engine/client/input/in_touch.c
