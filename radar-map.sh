@@ -41,6 +41,83 @@ s = s.replace("\tbUseRenderAPI = g_iXash && InitBuiltinTextures();\n",
               "\tbUseRenderAPI = g_iXash && InitBuiltinTextures();\n\tRadar_ResetMap();\n", 1)
 
 HELP = r'''
+// overview .bmp (8/24/32 bit, uncompressed) -> RGBA. Overviews use pure green as "no map", it becomes black.
+static int Radar_RdI( const byte *p ) { int v; memcpy( &v, p, 4 ); return v; }
+static int Radar_RdS( const byte *p ) { short v; memcpy( &v, p, 2 ); return v; }
+
+static byte *Radar_DecodeBMP( const byte *d, int len, int *outw, int *outh )
+{
+	if( len < 54 || d[0] != 'B' || d[1] != 'M' )
+		return NULL;
+
+	const int dataOff = Radar_RdI( d + 10 );
+	const int hdr = Radar_RdI( d + 14 );
+	const int width = Radar_RdI( d + 18 );
+	int height = Radar_RdI( d + 22 );
+	const int bpp = Radar_RdS( d + 28 );
+	const int comp = Radar_RdI( d + 30 );
+	int colors = Radar_RdI( d + 46 );
+	const bool topdown = height < 0;
+
+	if( topdown )
+		height = -height;
+
+	if( width < 1 || height < 1 || width > 4096 || height > 4096 || ( comp != 0 && comp != 3 ))
+		return NULL;
+
+	if( bpp != 8 && bpp != 24 && bpp != 32 )
+		return NULL;
+
+	const int stride = (( width * bpp + 31 ) / 32 ) * 4;
+	if( dataOff < 54 || (long long)dataOff + (long long)stride * height > len )
+		return NULL;
+
+	const byte *pal = d + 14 + hdr;
+	if( bpp == 8 )
+	{
+		if( colors <= 0 || colors > 256 )
+			colors = 256;
+		if( 14 + hdr + colors * 4 > len )
+			return NULL;
+	}
+
+	byte *out = (byte *)malloc( (size_t)width * height * 4 );
+	if( !out )
+		return NULL;
+
+	for( int y = 0; y < height; y++ )
+	{
+		const byte *row = d + dataOff + stride * ( topdown ? y : height - 1 - y );
+		byte *dst = out + (size_t)y * width * 4;
+
+		for( int x = 0; x < width; x++ )
+		{
+			int r, g, b;
+
+			if( bpp == 8 )
+			{
+				int i = row[x];
+				if( i >= colors ) i = 0;
+				b = pal[i * 4]; g = pal[i * 4 + 1]; r = pal[i * 4 + 2];
+			}
+			else
+			{
+				const byte *px = row + x * ( bpp / 8 );
+				b = px[0]; g = px[1]; r = px[2];
+			}
+
+			if( g > 200 && r < 90 && b < 90 )
+				r = g = b = 0;
+
+			dst[x * 4] = r; dst[x * 4 + 1] = g; dst[x * 4 + 2] = b; dst[x * 4 + 3] = 255;
+		}
+	}
+
+	*outw = width;
+	*outh = height;
+	return out;
+}
+
 static void Radar_LoadMap( void )
 {
 	const char *lvl = gEngfuncs.pfnGetLevelName();
@@ -126,7 +203,23 @@ static void Radar_LoadMap( void )
 	if( g_radarMap.zoom < 0.01f )
 		return;
 
-	g_radarMap.tex = gRenderAPI.GL_LoadTexture( image, NULL, 0, TF_NOMIPMAP | TF_CLAMP );
+	int ilen = 0, iw = 0, ih = 0;
+	byte *img = (byte *)gEngfuncs.COM_LoadFile( image, 5, &ilen );
+	byte *rgba = img ? Radar_DecodeBMP( img, ilen, &iw, &ih ) : NULL;
+
+	if( img )
+		gEngfuncs.COM_FreeFile( img );
+
+	if( rgba )
+	{
+		char tname[96];
+		V_snprintf( tname, sizeof( tname ), "*radar_%s", base );
+		g_radarMap.tex = gRenderAPI.GL_CreateTexture( tname, iw, ih, rgba, (texFlags_t)( TF_NOMIPMAP | TF_CLAMP | TF_HAS_ALPHA ));
+		free( rgba );
+	}
+	else if( img )
+		g_radarMap.tex = gRenderAPI.GL_LoadTexture( image, NULL, 0, TF_NOMIPMAP | TF_CLAMP );
+
 	g_radarMap.ok = g_radarMap.tex != 0;
 }
 
@@ -144,19 +237,27 @@ static void Radar_TriUV( float x1, float y1, float u1, float v1, float x2, float
 	gEngfuncs.pTriAPI->End();
 }
 
-// the picture only where it exists: the triangle is cut to the 0..1 picture area, so nothing
-// is smeared beyond the picture edge
-struct RadarVtx { float x, y, u, v; };
+struct RadarV { float x, y, u, v; };
 
-static int Radar_ClipEdge( const RadarVtx *in, int n, RadarVtx *out, bool useV, float edge, float sign )
+static float Radar_PlaneDist( const RadarV &p, int plane )
+{
+	switch( plane )
+	{
+	case 0: return p.u;
+	case 1: return 1.0f - p.u;
+	case 2: return p.v;
+	default: return 1.0f - p.v;
+	}
+}
+
+static int Radar_ClipEdge( const RadarV *in, int n, RadarV *out, int plane )
 {
 	int m = 0;
 
 	for( int i = 0; i < n; i++ )
 	{
-		const RadarVtx &a = in[i], &b = in[( i + 1 ) % n];
-		float da = sign * (( useV ? a.v : a.u ) - edge );
-		float db = sign * (( useV ? b.v : b.u ) - edge );
+		const RadarV &a = in[i], &b = in[( i + 1 ) % n];
+		float da = Radar_PlaneDist( a, plane ), db = Radar_PlaneDist( b, plane );
 
 		if( da >= 0.0f )
 			out[m++] = a;
@@ -175,23 +276,22 @@ static int Radar_ClipEdge( const RadarVtx *in, int n, RadarVtx *out, bool useV, 
 	return m;
 }
 
-static void Radar_TriUVClip( float x1, float y1, float u1, float v1, float x2, float y2, float u2, float v2,
-	float x3, float y3, float u3, float v3, int a )
+// draw a triangle of the picture, cut to the part of the picture that really exists
+static void Radar_MapTri( const RadarV &a, const RadarV &b, const RadarV &c, int alpha )
 {
-	RadarVtx p[16], q[16];
+	RadarV buf1[16], buf2[16];
 	int n = 3;
 
-	p[0].x = x1; p[0].y = y1; p[0].u = u1; p[0].v = v1;
-	p[1].x = x2; p[1].y = y2; p[1].u = u2; p[1].v = v2;
-	p[2].x = x3; p[2].y = y3; p[2].u = u3; p[2].v = v3;
+	buf1[0] = a; buf1[1] = b; buf1[2] = c;
 
-	n = Radar_ClipEdge( p, n, q, false, 0.0f, 1.0f );
-	if( n >= 3 ) n = Radar_ClipEdge( q, n, p, false, 1.0f, -1.0f );
-	if( n >= 3 ) n = Radar_ClipEdge( p, n, q, true, 0.0f, 1.0f );
-	if( n >= 3 ) n = Radar_ClipEdge( q, n, p, true, 1.0f, -1.0f );
+	n = Radar_ClipEdge( buf1, n, buf2, 0 ); if( n < 3 ) return;
+	n = Radar_ClipEdge( buf2, n, buf1, 1 ); if( n < 3 ) return;
+	n = Radar_ClipEdge( buf1, n, buf2, 2 ); if( n < 3 ) return;
+	n = Radar_ClipEdge( buf2, n, buf1, 3 ); if( n < 3 ) return;
 
-	for( int i = 1; i + 1 < n; i++ )
-		Radar_TriUV( p[0].x, p[0].y, p[0].u, p[0].v, p[i].x, p[i].y, p[i].u, p[i].v, p[i + 1].x, p[i + 1].y, p[i + 1].u, p[i + 1].v, a );
+	for( int i = 1; i < n - 1; i++ )
+		Radar_TriUV( buf1[0].x, buf1[0].y, buf1[0].u, buf1[0].v, buf1[i].x, buf1[i].y, buf1[i].u, buf1[i].v,
+			buf1[i + 1].x, buf1[i + 1].y, buf1[i + 1].u, buf1[i + 1].v, alpha );
 }
 
 // screen point on the radar -> position in the overview picture
@@ -235,12 +335,11 @@ NEW = '''	// background disc: the map picture when there is one
 	const bool useMap = g_radarMap.ok;
 	const float mk = R / range;
 
-	// black disc: the radar stays black wherever the map picture ends
+	// black disc under everything
 	for( int i = 0; i < N; i++ )
 	{
 		float a0 = 2.0f * M_PI * i / N, a1 = 2.0f * M_PI * ( i + 1 ) / N;
-
-		Radar_Tri( cx, cy, cx + cos( a0 ) * R, cy + sin( a0 ) * R, cx + cos( a1 ) * R, cy + sin( a1 ) * R, 0, 0, 0, useMap ? 235 : 150 );
+		Radar_Tri( cx, cy, cx + cos( a0 ) * R, cy + sin( a0 ) * R, cx + cos( a1 ) * R, cy + sin( a1 ) * R, 0, 0, 0, 215 );
 	}
 
 	if( useMap )
@@ -250,14 +349,16 @@ NEW = '''	// background disc: the map picture when there is one
 		for( int i = 0; i < N; i++ )
 		{
 			float a0 = 2.0f * M_PI * i / N, a1 = 2.0f * M_PI * ( i + 1 ) / N;
-			float x1 = cx + cos( a0 ) * R, y1 = cy + sin( a0 ) * R;
-			float x2 = cx + cos( a1 ) * R, y2 = cy + sin( a1 ) * R;
-			float u0, v0, u1, v1, u2, v2;
+			RadarV c, p1, p2;
 
-			Radar_MapUV( cx, cy, cx, cy, mk, me, fx, fy, rx, ry, &u0, &v0 );
-			Radar_MapUV( x1, y1, cx, cy, mk, me, fx, fy, rx, ry, &u1, &v1 );
-			Radar_MapUV( x2, y2, cx, cy, mk, me, fx, fy, rx, ry, &u2, &v2 );
-			Radar_TriUVClip( cx, cy, u0, v0, x1, y1, u1, v1, x2, y2, u2, v2, 235 );
+			c.x = cx; c.y = cy;
+			p1.x = cx + cos( a0 ) * R; p1.y = cy + sin( a0 ) * R;
+			p2.x = cx + cos( a1 ) * R; p2.y = cy + sin( a1 ) * R;
+
+			Radar_MapUV( c.x, c.y, cx, cy, mk, me, fx, fy, rx, ry, &c.u, &c.v );
+			Radar_MapUV( p1.x, p1.y, cx, cy, mk, me, fx, fy, rx, ry, &p1.u, &p1.v );
+			Radar_MapUV( p2.x, p2.y, cx, cy, mk, me, fx, fy, rx, ry, &p2.u, &p2.v );
+			Radar_MapTri( c, p1, p2, 255 );
 		}
 	}
 
