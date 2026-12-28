@@ -29,7 +29,11 @@ for name in ("hegrenade", "flashbang", "smokegrenade"):
 buy = "\tauto pEntity = pPlayer->GiveNamedItem(info->entityName);\n\tpPlayer->AddAccount(-info->cost, RT_PLAYER_BOUGHT_SOMETHING);\n"
 edit("client.cpp", buy, buy + """
 	CBasePlayerItem *pBought = static_cast<CBasePlayerItem *>(pEntity);
-	if (pBought && pPlayer->m_pActiveItem != pBought)
+	// not during rebuy/autobuy, and a pistol or grenade never pulls you off a primary you are holding
+	bool csdKeep = pPlayer->m_bIsInRebuy
+		|| (pPlayer->m_pActiveItem && pPlayer->m_pActiveItem->iItemSlot() == PRIMARY_WEAPON_SLOT
+			&& pBought && pBought->iItemSlot() != PRIMARY_WEAPON_SLOT);
+	if (pBought && pPlayer->m_pActiveItem != pBought && !csdKeep)
 		pPlayer->SwitchWeapon(pBought);
 """)
 print("ok auto switch")
