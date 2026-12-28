@@ -2,7 +2,7 @@
 # Customizable radar (separate patch). Run from the directory holding cs16-client/, after patch.sh
 # and goldclient-features.sh. New console settings (all saved):
 #   hud_radar_x, hud_radar_y   move the radar (default 0 0, units are HUD pixels)
-#   hud_radar_color "r g b"    background tint, default "25 75 25"
+#   hud_radar_color "r g b" or "#RRGGBB"  background tint for cl_radartype 0 and 1, default "25 75 25"
 #   hud_radar_alpha 0..1       background brightness, default 1
 #   hud_radar_teamcolor "r g b" teammate dot colour, default "255 255 255"
 #   hud_radar_dotsize 0.5..4   dot size multiplier, default 1
@@ -46,7 +46,17 @@ static void CSD_RadarColor( const char *cvar, int dr, int dg, int db, int *r, in
 {
 	cvar_t *c = gEngfuncs.pfnGetCvarPointer( cvar );
 	int rr = dr, gg = dg, bb = db;
-	if( c && c->string && sscanf( c->string, "%d %d %d", &rr, &gg, &bb ) != 3 )
+	if( c && c->string && c->string[0] == '#' )
+	{
+		// #RRGGBB or #RGB
+		unsigned int hr, hg, hb;
+		size_t len = strlen( c->string + 1 );
+		if( len == 6 && sscanf( c->string + 1, "%2x%2x%2x", &hr, &hg, &hb ) == 3 )
+			rr = hr, gg = hg, bb = hb;
+		else if( len == 3 && sscanf( c->string + 1, "%1x%1x%1x", &hr, &hg, &hb ) == 3 )
+			rr = hr * 17, gg = hg * 17, bb = hb * 17;
+	}
+	else if( c && c->string && sscanf( c->string, "%d %d %d", &rr, &gg, &bb ) != 3 )
 		rr = dr, gg = dg, bb = db;
 	*r = bound( 0, rr, 255 ); *g = bound( 0, gg, 255 ); *b = bound( 0, bb, 255 );
 }
