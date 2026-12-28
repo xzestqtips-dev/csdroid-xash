@@ -8,7 +8,7 @@
 # your torso and legs, animated with your movement. There is no pop-in at a pitch threshold.
 # - the body stays upright (no aim-pitch lean), so the chest never swings in front of the camera
 # - it sits a fixed distance behind the camera (a bit more while crouching), so the camera is never inside it
-# - head, neck and arms are collapsed onto their parent joint (no stretched triangles)
+# - only hips, legs and feet are drawn; every other bone is folded into the hip joint
 # - the third-person weapon model is hidden so it doesn't double up with your viewmodel
 # - only used in a true first-person view: not while spectating, in third person, on a camera or
 #   intermission view, or when the view entity is not the local player (the body is then drawn normally)
@@ -132,35 +132,60 @@ edit("cs16-client/cl_dll/GameStudioModelRenderer.cpp", [
  "        m_pPlayerInfo = NULL;\n\n        if (pplayer->weaponmodel && !m_bCsdLegs)\n        {\n            studiohdr_t *saveheader = m_pStudioHeader;\n"),
 ], "m_bCsdLegs = false;")
 
-# client renderer: with cl_legs only the lower body is drawn: collapse the head, neck and both arms
-# (any bone whose name contains head/neck/arm/hand/finger, plus everything parented to one)
+# client renderer: with cl_legs only the lower body is drawn (hips, legs, feet)
 edit("cs16-client/cl_dll/GameStudioModelRenderer.cpp", [(
 "    StudioSaveBones();\n\n    m_pPlayerInfo->renderframe = m_nFrameCount;\n",
 """    StudioSaveBones();
 
-    // CS-Droid: CSD_HIDE_BONES - cl_legs shows the lower body only, no head, neck and no arms
+    // CS-Droid: CSD_HIDE_BONES - cl_legs keeps only the hips, legs and feet, like CS2. Everything
+    // else is folded into the hip joint, so it doesn't matter how a model names its head or arms.
     if( m_bCsdLegs )
     {
-        static bool csd_hide[MAXSTUDIOBONES];
+        bool csd_leg[MAXSTUDIOBONES], csd_keep[MAXSTUDIOBONES];
         mstudiobone_t *hb = (mstudiobone_t *)((byte *)m_pStudioHeader + m_pStudioHeader->boneindex);
-        for( int b = 0; b < m_pStudioHeader->numbones && b < MAXSTUDIOBONES; b++ )
+        int count = m_pStudioHeader->numbones < MAXSTUDIOBONES ? m_pStudioHeader->numbones : MAXSTUDIOBONES;
+        int hip = -1;
+
+        for( int b = 0; b < count; b++ )
         {
             char low[64];
             int k = 0;
             for( ; hb[b].name[k] && k < 63; k++ )
                 low[k] = ( hb[b].name[k] >= 'A' && hb[b].name[k] <= 'Z' ) ? hb[b].name[k] + 32 : hb[b].name[k];
             low[k] = 0;
-            csd_hide[b] = strstr( low, "head" ) || strstr( low, "neck" ) || strstr( low, "arm" ) || strstr( low, "hand" ) || strstr( low, "finger" )
-                || ( hb[b].parent >= 0 && csd_hide[hb[b].parent] );
-            if( csd_hide[b] )
+            csd_leg[b] = strstr( low, "leg" ) || strstr( low, "thigh" ) || strstr( low, "calf" ) || strstr( low, "foot" ) || strstr( low, "toe" )
+                || ( hb[b].parent >= 0 && csd_leg[hb[b].parent] );
+            csd_keep[b] = csd_leg[b];
+            if( hip < 0 && strstr( low, "pelvis" ))
+                hip = b;
+        }
+
+        // the joints the legs hang from stay too
+        for( int b = 0; b < count; b++ )
+        {
+            if( !csd_leg[b] )
+                continue;
+            if( hip < 0 )
+                hip = hb[b].parent;
+            for( int up = hb[b].parent; up >= 0; up = hb[up].parent )
+                csd_keep[up] = true;
+        }
+        if( hip >= 0 )
+            csd_keep[hip] = true;
+
+        float at[3] = { 0.0f, 0.0f, 0.0f };
+        for( int r = 0; r < 3; r++ )
+            at[r] = hip >= 0 ? (*m_pbonetransform)[hip][r][3] : m_pCurrentEntity->origin[r];
+
+        for( int b = 0; b < count; b++ )
+        {
+            if( csd_keep[b] )
+                continue;
+            for( int r = 0; r < 3; r++ )
             {
-                for( int r = 0; r < 3; r++ )
-                {
-                    for( int c = 0; c < 3; c++ )
-                        (*m_pbonetransform)[b][r][c] = 0.0f;
-                    if( hb[b].parent >= 0 ) // collapse onto the parent joint: no triangle stretches along the limb
-                        (*m_pbonetransform)[b][r][3] = (*m_pbonetransform)[hb[b].parent][r][3];
-                }
+                for( int c = 0; c < 3; c++ )
+                    (*m_pbonetransform)[b][r][c] = 0.0f;
+                (*m_pbonetransform)[b][r][3] = at[r];
             }
         }
     }
