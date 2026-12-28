@@ -17,7 +17,7 @@ cl_bob 0.01
 cl_bobcycle 0.8
 cl_bobup 0.5
 cl_cmdbackup 2
-cl_cmdrate 60
+cl_cmdrate 101
 cl_corpsestay 600
 cl_crosshair_color 50 250 50
 cl_crosshair_size auto
@@ -46,7 +46,7 @@ cl_righthand 1
 cl_sidespeed 400
 cl_smoothtime 0.1
 cl_timeout 60
-cl_updaterate 60
+cl_updaterate 101
 cl_upspeed 320
 cl_vsmoothing 0.05
 cl_weather 1
@@ -54,7 +54,7 @@ cl_yawspeed 210
 con_color 255 180 30
 con_notifytime 4
 default_fov 90
-ex_interp 0.1
+ex_interp 0.02
 fps_max 100
 gamma 2.5
 gl_vsync 0
@@ -85,7 +85,7 @@ net_graphwidth 150
 net_scale 5
 r_decals 300
 r_detailtextures 0
-rate 30000
+rate 100000
 scr_centertime 2
 sensitivity 3
 suitvolume 0.25

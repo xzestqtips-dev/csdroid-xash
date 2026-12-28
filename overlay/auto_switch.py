@@ -26,14 +26,43 @@ for name in ("hegrenade", "flashbang", "smokegrenade"):
     head = "else if (m_flReleaseThrow > 0)\n\t{\n\t\t// we've finished the throw, restart.\n\t\tm_flStartThrow = 0;\n"
     edit("wpn_shared/wpn_%s.cpp" % name, head, head + back)
 
+# A single purchase equips what you bought (gun, pistol, anything). A rebuy or autobuy buys many things in a row,
+# so it equips nothing along the way and ends on the primary weapon (or the pistol if there is none).
 buy = "\tauto pEntity = pPlayer->GiveNamedItem(info->entityName);\n\tpPlayer->AddAccount(-info->cost, RT_PLAYER_BOUGHT_SOMETHING);\n"
 edit("client.cpp", buy, buy + """
 	CBasePlayerItem *pBought = static_cast<CBasePlayerItem *>(pEntity);
-	// not during rebuy/autobuy, and a pistol or grenade never pulls you off a primary you are holding
-	bool csdKeep = pPlayer->m_bIsInRebuy
-		|| (pPlayer->m_pActiveItem && pPlayer->m_pActiveItem->iItemSlot() == PRIMARY_WEAPON_SLOT
-			&& pBought && pBought->iItemSlot() != PRIMARY_WEAPON_SLOT);
-	if (pBought && pPlayer->m_pActiveItem != pBought && !csdKeep)
+	if (pBought && pPlayer->m_pActiveItem != pBought && !g_csdBulkBuy && !pPlayer->m_bIsInRebuy)
 		pPlayer->SwitchWeapon(pBought);
 """)
+edit("client.cpp", "LINK_HOOK_CHAIN(CBaseEntity *, BuyWeaponByWeaponID,",
+     "bool g_csdBulkBuy = false;\n\nLINK_HOOK_CHAIN(CBaseEntity *, BuyWeaponByWeaponID,")
+
+edit("player.cpp", "void CBasePlayer::AutoBuy()\n{\n", """extern bool g_csdBulkBuy;
+
+static void CSD_EquipBest(CBasePlayer *pPlayer)
+{
+	const int slots[] = { PRIMARY_WEAPON_SLOT, PISTOL_SLOT };
+	for (int slot : slots)
+	{
+		CBasePlayerItem *pGun = pPlayer->m_rgpPlayerItems[slot];
+		if (pGun)
+		{
+			if (pPlayer->m_pActiveItem != pGun)
+				pPlayer->SwitchWeapon(pGun);
+			return;
+		}
+	}
+}
+
+void CBasePlayer::AutoBuy()
+{
+	const int csdMoney = m_iAccount;
+	g_csdBulkBuy = true;
+""")
+tail_auto = "\tc = PickFlashKillWeaponString();\n\n\tif (c)\n\t{\n\t\tParseAutoBuyString(c, boughtPrimary, boughtSecondary);\n\t}\n\n\tif (TheTutor)\n"
+edit("player.cpp", tail_auto, tail_auto.replace("\tif (TheTutor)\n",
+     "\tg_csdBulkBuy = false;\n\tif (m_iAccount != csdMoney)\n\t\tCSD_EquipBest(this);\n\n\tif (TheTutor)\n"))
+edit("player.cpp", "\tm_bIsInRebuy = true;\n", "\tconst int csdMoney = m_iAccount;\n\tm_bIsInRebuy = true;\n")
+edit("player.cpp", "\tm_bIsInRebuy = false;\n\n\t// after we're done buying",
+     "\tm_bIsInRebuy = false;\n\tif (m_iAccount != csdMoney)\n\t\tCSD_EquipBest(this);\n\n\t// after we're done buying")
 print("ok auto switch")
