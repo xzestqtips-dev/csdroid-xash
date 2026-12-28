@@ -18,3 +18,5 @@ b = ('\tif( !strcmp( name, "Trebuchet MS" ))\n\t{\n'
 open(p, "w").write(s.replace(a, b, 1))
 print("ok menu fonts")
 PY
+
+python3 overlay/scoreboard_names.py

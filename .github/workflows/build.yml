@@ -68,7 +68,7 @@ jobs:
           {
             cp -r kit/overlay . && cp kit/*.sh . && bash patch.sh
             # fixed order for the scripts that depend on each other, then any new script, in name order
-            ORDER="quiet-console goldclient-features first-person-legs custom-radar crosshair-opacity reload-anim-fix damage-dealt viewmodel-feel kill-fade menu-fonts"
+            ORDER="quiet-console goldclient-features first-person-legs custom-radar crosshair-opacity reload-anim-fix damage-dealt viewmodel-feel kill-fade chat-scroll menu-fonts"
             for n in $ORDER; do
               if [ -f "$n.sh" ]; then echo "== $n"; bash "$n.sh"; fi
             done

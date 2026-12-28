@@ -57,6 +57,7 @@ Interface and audio
 - Headshot sound, `cl_headshotsound`, under Options > Advanced. It plays only for your own headshot kills.
 - Announcer sounds, `cl_utsounds`, under Options > Advanced: first blood, multikills and killing sprees. Ported from the UTSounds plugin by Lev and works without a server plugin. Disabled by default.
 - Steam voice options: microphone boost and muting of other sounds.
+- Chat history: the last 100 chat messages can be read again. `chat_scroll_up` goes back 3 lines at a time, `chat_scroll_down` comes forward and `chat_scroll_end` closes it. The panel closes by itself 8 seconds after the last scroll. Two buttons, `+` (older) and `-` (newer), appear with the chat buttons when you tap the chat button. On a touch layout you already have, type `exec chatscroll.cfg` once to add them.
 - Kill fade, `cl_killfade 1`: the screen flashes blue for about half a second when you kill someone. `cl_killfade_color "R G B"` sets the colour (default `0 0 180`) and `cl_killfade_alpha` the strength from 0 to 255 (default 75). Ported from the Blue Kill Fade plugin and works without a server plugin. Disabled by default.
 - Crosshair opacity, `cl_crosshair_alpha` from 0 to 1, for both the normal and the custom crosshair.
 
@@ -136,6 +137,8 @@ Both devices must be on the same network. Mobile data and guest Wi-Fi networks t
 | `cl_csgo_bob 1` | Use the CS:GO-style weapon bob |
 | `cl_weaponsway 0` | Turn weapon sway off |
 | `csd_lanhint 0` | Do not show the join address when hosting |
+| `chat_scroll_up` | Read older chat messages |
+| `exec chatscroll.cfg` | Add the chat history buttons to your touch layout |
 | `cl_killfade 1` | Flash the screen when you kill someone |
 | `cl_crosshair_alpha 0.5` | Make the crosshair half transparent |
 | `viewmodel_offset_x 1` | Move the weapon to the right (y is forward, z is up) |
