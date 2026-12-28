@@ -123,3 +123,22 @@ jobs:
           path: xash3d-fwgs/android/app/build/outputs/apk/release/Goldclient-Mobile-${{ matrix.abi }}.apk
           compression-level: 0
           retention-days: 3
+
+  # one "latest" release that always holds the newest APKs
+  release:
+    needs: apk
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: apk, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest apk/*.apk --target "$GITHUB_SHA" --latest \
+            --title "Goldclient Mobile (build $GITHUB_RUN_NUMBER)" --notes "Built from $GITHUB_SHA"
