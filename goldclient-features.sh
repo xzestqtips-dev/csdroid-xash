@@ -139,3 +139,4 @@ python3 overlay/hud_hide.py
 python3 overlay/particle_hider.py
 python3 overlay/scoreboard_cs16.py
 python3 overlay/dpad_stick.py
+python3 overlay/killfeed_bg.py
