@@ -66,7 +66,7 @@ Additions based on the GoldClient changelog
 - Weapon field of view slider, `viewmodel_fov`, under Options > Advanced.
 - `viewmodel_retract` moves the weapon back when close to a wall.
 - `cl_bobamt_vert` and `cl_bobamt_lat` set the strength of classic weapon bob.
-- CS:GO-style weapon bob, `cl_csgo_bob 1`. The weapon moves in a smooth figure of eight that follows your speed, fades out when you stop or jump, and the screen no longer bobs. It uses CS:GO's default values: `cl_csgo_bobcycle` 0.98, `cl_csgo_bobup` 0.5, `cl_csgo_bobamt_vert` 0.14 and `cl_csgo_bobamt_lat` 0.33. The amounts are relative to those defaults. Disabled by default.
+- CS:GO and CS2 weapon bob, `cl_csgo_bob 1` (CS:GO) or `cl_csgo_bob 2` (CS2). The screen no longer bobs. CS:GO follows the Source engine bob: the bob builds up over about a second after you start moving and fades out when you stop or jump, with a figure-eight sway and the weapon pulled in and down while you run. It uses CS:GO's default values: `cl_csgo_bobcycle` 0.98, `cl_csgo_bobup` 0.5, `cl_csgo_bobamt_vert` 0.14, `cl_csgo_bobamt_lat` 0.33 and `cl_csgo_bob_lower` 21. `cl_csgo_bob_scale` (default 2.5) makes the whole CS:GO bob stronger or weaker. CS2 is smoother and calmer: gentle sine sway, an eased run pose and a little idle breathing, scaled by `cl_cs2_bob_scale` (default 1). Disabled by default.
 - Weapon sway, `cl_weaponsway 1`: the weapon drifts the other way and tilts when you turn, then settles. `cl_weaponsway_amount` sets the strength, and a negative value flips the direction. Weapon lag, `cl_weaponlag`, is now on by default. Sway and lag work with both the classic bob and the CS:GO bob.
 - `hud_radar_mapscale_dynamic` and `hud_radar_mapscale_dynamic_min` scale the radar to fit all visible teammates and objectives.
 - `hud_saytext_gap` sets the spacing of chat lines.
@@ -134,7 +134,7 @@ Both devices must be on the same network. Mobile data and guest Wi-Fi networks t
 | `cl_legs 1` | Show the player's body when looking down |
 | `viewmodel_retract 1` | Move the weapon back near walls |
 | `cl_utsounds 1` | Enable announcer sounds |
-| `cl_csgo_bob 1` | Use the CS:GO-style weapon bob |
+| `cl_csgo_bob 1` | Use the CS:GO weapon bob (`2` for the CS2 bob) |
 | `cl_weaponsway 0` | Turn weapon sway off |
 | `csd_lanhint 0` | Do not show the join address when hosting |
 | `chat_scroll_up` | Read older chat messages |
