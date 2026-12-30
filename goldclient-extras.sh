@@ -920,7 +920,7 @@ static void CSD_VfxBlood( const vec3_t org, int decalIndex, float size )
 		end[1] += COM_RandomFloat( -72.0f, 72.0f );
 		end[2] -= COM_RandomFloat( 0.0f, 96.0f );
 
-		pmtrace_t trace = CL_TraceLine( org, end, PM_STUDIO_IGNORE );
+		pmtrace_t trace = CL_TraceLine( (float *)org, end, PM_STUDIO_IGNORE );
 		if( trace.fraction < 1.0f && !trace.allsolid )
 			CL_DecalShoot( CL_DecalIndex( decalIndex ), 0, 0, trace.endpos, 0 );
 	}
