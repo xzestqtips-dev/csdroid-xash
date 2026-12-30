@@ -26,7 +26,7 @@ jobs:
         with: { path: kit }
       - name: Clone upstream
         run: |
-          git init -q xash3d-fwgs && git -C xash3d-fwgs remote add origin https://github.com/FWGS/xash3d-fwgs && git -C xash3d-fwgs fetch --depth 1 origin 5c0b95ca825d4aec0facf64828c47f5e5ac95249 && git -C xash3d-fwgs checkout -q FETCH_HEAD
+          git init -q xash3d-fwgs && git -C xash3d-fwgs remote add origin https://github.com/FWGS/xash3d-fwgs && git -C xash3d-fwgs fetch --depth 1 origin 563c445fe5862524f71f11ad2f66f8563700ded1 && git -C xash3d-fwgs checkout -q FETCH_HEAD
           git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8 || \
             git -C xash3d-fwgs submodule update --init --depth 1 --recursive --jobs 8
           git -C xash3d-fwgs submodule update --init --checkout --depth 1 3rdparty/nanogl 3rdparty/gl4es/gl4es
