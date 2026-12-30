@@ -54,7 +54,7 @@ static const char *const csd_gc_cvars[][2] = {
 	{ "hud_deathnotice_iconshd", "1" }, { "hud_deathnotice_killrarity", "1" },
 	{ "hud_deathnotice_panel_pos", "1" },
 	{ "hud_radar_scale", "1" }, { "hud_radar_scale_with_scoreboard", "0" },
-	{ "hud_radar_square_with_scoreboard", "1" }, { "hud_radar_showtracks", "0" },
+	{ "hud_radar_square_with_scoreboard", "0" }, { "hud_radar_showtracks", "0" },
 	{ "hud_radar_map_shadecolor", "0" }, { "hud_radar_map_solidcolor", "0" },
 	{ "hud_radar_map_outlinethickness", "0" }, { "hud_radar_map_outlinecolor", "10 10 10 255" },
 	{ "hud_saytext_max", "5" }, { "hud_saytext_fade", "1" },
