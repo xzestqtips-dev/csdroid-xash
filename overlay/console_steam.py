@@ -171,9 +171,9 @@ if "con_steamfont" not in s:
         "\tif( !Con_SteamOn( ) || cls.state != ca_active )\n\t\tref.dllFuncs.R_DrawStretchPic( 0, lines - refState.width * 3 / 4, refState.width, refState.width * 3 / 4, 0, 0, 1, 1, con.background );")
     rep("\tbyte bgalpha = (byte)( bound( 0.15f, con_alpha.value, 1.0f ) * 255 );",
         "\tbyte bgalpha = Con_SteamOn( ) ? 255 : (byte)( bound( 0.15f, con_alpha.value, 1.0f ) * 255 );")
-    rep("\tif( !con.curFont || !host.allow_console )\n\t\treturn; // nothing to draw\n\n\twrect_t safe;\n\tCon_GetSafeArea( lines, &safe );",
-        """\tif( !con.curFont || !host.allow_console )
-		return; // nothing to draw
+    # anchored after the early return: its condition differs between engine versions
+    rep("\t\treturn; // nothing to draw\n\n\twrect_t safe;\n\tCon_GetSafeArea( lines, &safe );",
+        """\t\treturn; // nothing to draw
 
 	wrect_t safe;
 	Con_GetHistoryArea( lines, &safe );

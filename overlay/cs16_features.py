@@ -133,6 +133,13 @@ edit(H, [
 
 # ------------------------------------------------------------------ missing files: placeholders instead of a disconnect
 M = E + "client/cl_main.c"
+# newer engines wrap the fatal-resource test in CL_IsFatalIfMissing()
+FATAL = "FBitSet( pRes->ucFlags, RES_FATALIFMISSING )"
+try:
+    if "CL_IsFatalIfMissing" in open(M, errors="surrogateescape").read():
+        FATAL = "CL_IsFatalIfMissing( pRes )"
+except OSError:
+    pass  # edit() reports the missing file
 edit(M, [
  ('CVAR_DEFINE_AUTO( cl_download_ingame,',
   'static CVAR_DEFINE_AUTO( cl_missing_fallback, "1", FCVAR_ARCHIVE, "use placeholder models and sprites instead of disconnecting when a server file is missing" );\n'
@@ -147,13 +154,13 @@ edit(M, [
   '\tif( !Q_stricmp( ext, "mdl" ))\n\t\treturn "models/w_weaponbox.mdl";\n'
   '\treturn NULL;\n}\n\n'
   'qboolean CL_PrecacheResources( void )\n{'),
- ('\t\t\t\t\t\tcl.models[pRes->nIndex] = Mod_ForName( pRes->szFileName, false, true );\n\n\t\t\t\t\t\tif( cl.models[pRes->nIndex] == NULL )\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tif( FBitSet( pRes->ucFlags, RES_FATALIFMISSING ))',
+ ('\t\t\t\t\t\tcl.models[pRes->nIndex] = Mod_ForName( pRes->szFileName, false, true );\n\n\t\t\t\t\t\tif( cl.models[pRes->nIndex] == NULL )\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tif( ' + FATAL + ')',
   '\t\t\t\t\t\tcl.models[pRes->nIndex] = Mod_ForName( pRes->szFileName, false, true );\n\n'
   '\t\t\t\t\t\tif( cl.models[pRes->nIndex] == NULL && cl_missing_fallback.value )\n\t\t\t\t\t\t{\n'
   '\t\t\t\t\t\t\tconst char *stand_in = CL_PlaceholderModel( pRes->szFileName );\n\n'
   '\t\t\t\t\t\t\tCon_Printf( S_WARN "%s is missing, using a placeholder' + NL + '", pRes->szFileName );\n'
   '\t\t\t\t\t\t\tif( stand_in )\n\t\t\t\t\t\t\t\tcl.models[pRes->nIndex] = Mod_ForName( stand_in, false, false );\n\t\t\t\t\t\t}\n\n'
-  '\t\t\t\t\t\tif( cl.models[pRes->nIndex] == NULL )\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tif( FBitSet( pRes->ucFlags, RES_FATALIFMISSING ) && !cl_missing_fallback.value )'),
- ('\t\t\t\t\tif( !cl.sound_index[pRes->nIndex] )\n\t\t\t\t\t{\n\t\t\t\t\t\tif( FBitSet( pRes->ucFlags, RES_FATALIFMISSING ))',
-  '\t\t\t\t\tif( !cl.sound_index[pRes->nIndex] )\n\t\t\t\t\t{\n\t\t\t\t\t\tif( FBitSet( pRes->ucFlags, RES_FATALIFMISSING ) && !cl_missing_fallback.value )'),
+  '\t\t\t\t\t\tif( cl.models[pRes->nIndex] == NULL )\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tif( ' + FATAL + ' && !cl_missing_fallback.value )'),
+ ('\t\t\t\t\tif( !cl.sound_index[pRes->nIndex] )\n\t\t\t\t\t{\n\t\t\t\t\t\tif( ' + FATAL + ')',
+  '\t\t\t\t\tif( !cl.sound_index[pRes->nIndex] )\n\t\t\t\t\t{\n\t\t\t\t\t\tif( ' + FATAL + ' && !cl_missing_fallback.value )'),
  ], "cl_missing_fallback")
