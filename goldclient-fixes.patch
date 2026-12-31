@@ -1,0 +1,154 @@
+diff --git a/zz-skins-menu.sh b/zz-skins-menu.sh
+index 439e154..546d666 100644
+--- a/zz-skins-menu.sh
++++ b/zz-skins-menu.sh
+@@ -308,7 +308,7 @@ if b"UI_CsdSkins_Menu" not in s:
+     nl = b"\r\n" if b"\r\n" in s else b"\n"
+     for old, new in (
+         (b"class CMenuOptions: public CMenuFramework", b"void UI_CsdSkins_Menu( void );" + nl + nl + b"class CMenuOptions: public CMenuFramework"),
+-        (b'\tAddButton( L( "Done" )', b'\tAddButton( "Skins", "Choose weapon skins.", "", UI_CsdSkins_Menu, QMF_NOTIFY );' + nl + b'\tAddButton( L( "Done" )'),
++        (b'\tAddButton( L( "Done" )', b'\tAddButton( "Skins", "Choose weapon skins.", PC_CUSTOMIZE, UI_CsdSkins_Menu, QMF_NOTIFY );' + nl + b'\tAddButton( L( "Done" )'),
+     ):
+         if s.count(old) != 1:
+             raise SystemExit("skins-menu: anchor not found in " + p)
+diff --git a/zzz-csd.sh b/zzz-csd.sh
+index af69bfc..6281d95 100644
+--- a/zzz-csd.sh
++++ b/zzz-csd.sh
+@@ -255,7 +255,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
+ /** diii4a-style full-screen layer. Buttons mirror the engine's own touch layout (touch.cfg). */
+ public class CsdTouchView extends View {
+ 	private static final class Btn {
+-		String name = "", cmd = "";
++		String name = "", cmd = "", tex = "";
++		int rgb, a;
+ 		float x1, y1, x2, y2;
+ 		float cx, cy, w, h; // as shown: fractions of the full screen
+ 	}
+@@ -281,6 +282,37 @@ public class CsdTouchView extends View {
+ 		super(c);
+ 		prefs = c.getSharedPreferences("csdtouch2", Context.MODE_PRIVATE);
+ 		alpha = prefs.getInt("alpha", 110);
++		loadTextures(c);
++	}
++
++	private final java.util.HashMap<String, android.graphics.Bitmap> textures = new java.util.HashMap<>();
++
++	/** the button art the engine layer uses, read from the APK's extras.pk3 */
++	private void loadTextures(Context c) {
++		try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(c.getAssets().open("valve/extras.pk3"))) {
++			for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
++				String n = e.getName();
++				if (!n.endsWith(".png") || !(n.startsWith("touch/") || n.startsWith("gfx/touch/"))) continue;
++				android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeStream(z);
++				if (bm != null) textures.put(n.substring(0, n.length() - 4), bm);
++			}
++		} catch (java.io.IOException e) {
++			android.util.Log.e("CsdTouchView", "textures", e);
++		}
++	}
++
++	/** false if there is no art for this button, so the oval is drawn instead */
++	private boolean picture(Canvas c, Btn b, boolean on) {
++		android.graphics.Bitmap bm = textures.get(b.tex);
++		if (bm == null) return false;
++		float x = b.cx * getWidth(), y = b.cy * getHeight();
++		float rx = b.w * getWidth() / 2, ry = b.h * getHeight() / 2;
++		paint.setStyle(Paint.Style.FILL);
++		paint.setColorFilter(new android.graphics.LightingColorFilter(on ? 0xffb000 : b.rgb, 0));
++		paint.setAlpha(Math.min(255, b.a * alpha / 110)); // OPACITY tool still works
++		c.drawBitmap(bm, null, new android.graphics.RectF(x - rx, y - ry, x + rx, y + ry), paint);
++		paint.setColorFilter(null);
++		return true;
+ 	}
+ 
+ 	/** UI thread: "zones" line, then name, command, x1, y1, x2, y2 per visible button */
+@@ -293,7 +325,7 @@ public class CsdTouchView extends View {
+ 			sideZone = Math.max(.01f, Float.parseFloat(z[1]));
+ 			for (int i = 1; i < lines.length; i++) {
+ 				String[] t = lines[i].split("\t", -1);
+-				if (t.length != 6) continue;
++				if (t.length != 11) continue;
+ 				Btn b = new Btn();
+ 				b.name = t[0];
+ 				b.cmd = t[1];
+@@ -301,6 +333,9 @@ public class CsdTouchView extends View {
+ 				b.y1 = Float.parseFloat(t[3]);
+ 				b.x2 = Float.parseFloat(t[4]);
+ 				b.y2 = Float.parseFloat(t[5]);
++				b.tex = t[6].replace(".png", "");
++				b.rgb = android.graphics.Color.rgb(Integer.parseInt(t[7]), Integer.parseInt(t[8]), Integer.parseInt(t[9]));
++				b.a = Integer.parseInt(t[10]);
+ 				place(b);
+ 				list.add(b);
+ 			}
+@@ -503,6 +538,7 @@ public class CsdTouchView extends View {
+ 		for (Btn b : buttons) {
+ 			if (isZone(b) || b.cmd.equals("_look")) continue;
+ 			String label = b.name.matches("w[0-9]") ? b.name.substring(1) : b.name.replace('_', ' ').toUpperCase();
++			if (picture(c, b, editing && b == selected)) continue;
+ 			oval(c, b.cx * w, b.cy * h, b.w * w / 2, b.h * h / 2, label, editing && b == selected);
+ 		}
+ 		oval(c, editX(), editY(), h * .05f, h * .05f, editing ? "DONE" : "EDIT", editing);
+@@ -512,18 +548,10 @@ public class CsdTouchView extends View {
+ 				oval(c, w * (.275f + .15f * i), h * .25f, h * .07f, h * .07f, tools[i], false);
+ 		}
+ 	}
+-
+-	@Override
+-	protected void onLayout(boolean changed, int l, int t, int r, int b) {
+-		super.onLayout(changed, l, t, r, b);
+-		// keep the Android back gesture off the side buttons
+-		if (Build.VERSION.SDK_INT >= 29)
+-			setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t)));
+-	}
+ }
+ JAVA
+ # Replaces the in-game touch controls with a full-screen Android layer (CsdTouchView).
+-# Menus, buy/team/radio menus stay on the engine. csd_overlay 0 = old controls.
++# Menus, buy/team/radio menus stay on the engine. Always on in game.
+ python3 - <<'PY'
+ R = "xash3d-fwgs/"
+ J = R + "android/app/src/main/java/su/xash/engine/XashActivity.java"
+@@ -594,7 +622,7 @@ edit(R + "engine/platform/platform.h", "void Android_ApplyResolution( int w, int
+ 
+ T = R + "engine/client/input/in_touch.c"
+ s = open(T).read()
+-if "csd_overlay" not in s:
++if "Touch_CsdActive" not in s:
+     def sub(a, b):
+         global s
+         if s.count(a) != 1:
+@@ -606,8 +634,8 @@ if "csd_overlay" not in s:
+     b = s.index(end, a) + len(end)
+     block = s[a:b]
+     s = s[:a] + "\t\tTouch_CsdLook( dx, dy );\n" + s[b:]
+-    sub("static CVAR_DEFINE( touch_emulate", "static CVAR_DEFINE_AUTO( csd_overlay, \"1\", FCVAR_ARCHIVE, \"full-screen Android touch controls\" );\nstatic void Touch_CsdLook( float dx, float dy );\nstatic qboolean Touch_CsdActive( void );\nstatic CVAR_DEFINE( touch_emulate")
+-    sub("Cvar_RegisterVariable( &touch_sensitivity );", "Cvar_RegisterVariable( &touch_sensitivity );\n\tCvar_RegisterVariable( &csd_overlay );")
++    sub("static CVAR_DEFINE( touch_emulate", "static void Touch_CsdLook( float dx, float dy );\nstatic qboolean Touch_CsdActive( void );\nstatic CVAR_DEFINE( touch_emulate")
++    sub("Cvar_RegisterVariable( &touch_sensitivity );", "Cvar_RegisterVariable( &touch_sensitivity );")
+     sub("void Touch_GetMove( float *forward, float *side, float *pitch, float *yaw )\n{\n",
+         '''static void Touch_CsdLook( float dx, float dy )
+ {
+@@ -616,7 +644,7 @@ if "csd_overlay" not in s:
+ static qboolean Touch_CsdActive( void )
+ {
+ #if XASH_ANDROID
+-	return csd_overlay.value && cls.key_dest == key_game && cls.state == ca_active && !touch.clientonly;
++	return cls.key_dest == key_game && cls.state == ca_active && !touch.clientonly;
+ #else
+ 	return false;
+ #endif
+@@ -678,9 +706,10 @@ void Touch_CsdFrame( void )
+ 			if( !Touch_IsVisible( b ) || b->type == touch_wheel || !Q_strcmp( b->command, "touch_enableedit" ))
+ 				continue;
+ 
+-			len += Q_snprintf( layout + len, sizeof( layout ) - len, "%s\\t%s\\t%f\\t%f\\t%f\\t%f\\n",
++			len += Q_snprintf( layout + len, sizeof( layout ) - len, "%s\\t%s\\t%f\\t%f\\t%f\\t%f\\t%s\\t%d\\t%d\\t%d\\t%d\\n",
+ 				b->name, b->type == touch_command ? b->command : ( b->type == touch_move ? "_move" :
+-				( b->type == touch_look ? "_look" : "_joy" )), b->x1, b->y1, b->x2, b->y2 );
++				( b->type == touch_look ? "_look" : "_joy" )), b->x1, b->y1, b->x2, b->y2,
++				b->texture, b->color[0], b->color[1], b->color[2], b->color[3] );
+ 		}
+ 
+ 		for( char *p = layout; *p; p++ )
