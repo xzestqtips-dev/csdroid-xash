@@ -36,8 +36,9 @@ Display and resolution
 - The FPS counter is shown in the top-left corner.
 
 Touch controls
-- Layout editor with a dimmed background and one-finger resizing by dragging the corner square.
-- A gear tab at the top edge opens the editor during play.
+- Gameplay buttons are drawn by a full-screen Android layer at the screen's native size, whatever resolution is chosen.
+- Layout editor: tap EDIT at the top centre, drag buttons to move them, and use SMALLER, BIGGER, OPACITY, SHOW/HIDE or RESET. Tap DONE to finish.
+- This layout is stored separately from `touch.cfg`. Layouts made in older builds are not imported.
 - `touch_sensitivity` sets an overall aiming multiplier, equivalent to `sensitivity` on PC.
 - `touch_zoom_sens 1` reduces turning speed while zoomed, using the same scaling as the mouse in CS 1.6.
 - The score button shows the scoreboard while held, and movement continues.
@@ -89,7 +90,7 @@ Application
 
 - Settings, key binds and sensitivity are saved when the app moves to the background. Previously they were lost when Android ended the process.
 - Touch input is correct when the image is scaled. Touches were previously interpreted at the wrong size.
-- Taps near the screen edges are no longer intercepted by the Android back gesture.
+- The back gesture opens the pause menu again. Only the buttons next to the side edges block it, so swipe from an empty part of an edge.
 - `touch.cfg` is stored in native terms, so a layout created at a custom resolution does not affect later native launches.
 - The game surface fills the screen instead of appearing in the top-left corner.
 - Menu 3D previews no longer erase the menu at custom resolutions.
@@ -119,7 +120,7 @@ Application
 Hosting
 1. Put the devices on the same network. A phone hotspot works: the host turns it on and the others connect to it.
 2. Open New Game, choose a map and the number of players, and start. Bots fill the empty slots.
-3. The address friends need appears on screen when the game starts, for example `connect 192.168.43.1:27015`, and is copied to the clipboard. `myip` in the console shows it again and lists every address of the device. `csd_lanhint 0` turns the on-screen hint off.
+3. The address friends need appears on screen when the game starts, for example `connect 192.168.43.1:27015`. `csd_lancopy 1` also copies it to the clipboard. `myip` in the console shows it again and lists every address of the device. `csd_lanhint 0` turns the on-screen hint off.
 
 Joining
 - Open Find Servers and the LAN list. Hosts on the same network appear there.
@@ -137,6 +138,7 @@ Both devices must be on the same network. Mobile data and guest Wi-Fi networks t
 | `cl_csgo_bob 1` | Use the CS:GO weapon bob (`2` for the CS2 bob) |
 | `cl_weaponsway 0` | Turn weapon sway off |
 | `csd_lanhint 0` | Do not show the join address when hosting |
+| `csd_lancopy 1` | Copy the join address to the clipboard when hosting |
 | `chat_scroll_up` | Read older chat messages |
 | `exec chatscroll.cfg` | Add the chat history buttons to your touch layout |
 | `cl_killfade 1` | Flash the screen when you kill someone |

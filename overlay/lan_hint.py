@@ -1,7 +1,8 @@
 # Hosting a LAN game: show on screen what friends have to type to join.
 # When a game you host (2 or more players) starts, the engine runs "myip hint": it prints the
-# addresses as before, copies the best "connect ip:port" to the clipboard and also shows it on screen.
+# addresses as before and shows the best "connect ip:port" on screen.
 #   csd_lanhint 0/1   show the hint when you host (default 1, saved)
+#   csd_lancopy 0/1   also copy it to the clipboard (default 0, saved)
 E = "xash3d-fwgs/engine/"
 
 def edit(p, pairs, tag):
@@ -16,7 +17,12 @@ def edit(p, pairs, tag):
 
 edit("common/net_ws.c", [(
  'Platform_SetClipboardText( best );\n\tCon_Printf( "(copied to the clipboard)\\n" );\n',
- 'Platform_SetClipboardText( best );\n\tCon_Printf( "(copied to the clipboard)\\n" );\n'
+ '// CS-Droid: the automatic hint only copies with csd_lancopy 1; typing myip always copies\n'
+ '\tif( Cmd_Argc() <= 1 || Cvar_VariableInteger( "csd_lancopy" ))\n'
+ '\t{\n'
+ '\t\tPlatform_SetClipboardText( best );\n'
+ '\t\tCon_Printf( "(copied to the clipboard)\\n" );\n'
+ '\t}\n'
  '#if !XASH_DEDICATED\n'
  '\t// CS-Droid: csd_lanhint - "myip hint" also shows the address on screen\n'
  '\tif( Cmd_Argc() > 1 && !Q_stricmp( Cmd_Argv( 1 ), "hint" ))\n'
@@ -30,9 +36,10 @@ edit("common/net_ws.c", [(
 edit("client/cl_main.c", [
  ('static CVAR_DEFINE_AUTO( cl_resend,',
   'static CVAR_DEFINE_AUTO( csd_lanhint, "1", FCVAR_ARCHIVE, "show how friends can join when you host a game" );\n'
+  'static CVAR_DEFINE_AUTO( csd_lancopy, "0", FCVAR_ARCHIVE, "copy the join address to the clipboard when you host a game" );\n'
   'static CVAR_DEFINE_AUTO( cl_resend,'),
  ('\tCvar_RegisterVariable( &cl_ticket_generator );\n',
-  '\tCvar_RegisterVariable( &cl_ticket_generator );\n\tCvar_RegisterVariable( &csd_lanhint );\n'),
+  '\tCvar_RegisterVariable( &cl_ticket_generator );\n\tCvar_RegisterVariable( &csd_lanhint );\n\tCvar_RegisterVariable( &csd_lancopy );\n'),
  ('\t\tcl.proxy_redirect = false;\n\t\tbreak;\n',
   '\t\tcl.proxy_redirect = false;\n'
   '\t\t// CS-Droid: tell the host how friends can join (csd_lanhint)\n'

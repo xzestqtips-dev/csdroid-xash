@@ -14,7 +14,6 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -379,6 +378,8 @@ public class CsdTouchView extends View {
 			releaseAll();
 			editing = was;
 		}
+		// the editor can move, resize or hide the edge buttons
+		if (a == MotionEvent.ACTION_UP) updateGestureExclusion();
 		invalidate();
 		return true;
 	}
@@ -422,11 +423,27 @@ public class CsdTouchView extends View {
 				oval(c, toolX(i), h * .3f, h * .07f, TOOLS[i], false);
 	}
 
+	// Keep the Android back gesture off the buttons next to the side edges only. Excluding
+	// the whole view blocks it everywhere (immersive mode has no size limit on exclusions),
+	// so back could never open the pause menu.
+	private void updateGestureExclusion() {
+		if (Build.VERSION.SDK_INT < 29 || getWidth() <= 0 || getHeight() <= 0) return;
+		float edge = 48 * getResources().getDisplayMetrics().density;
+		ArrayList<Rect> list = new ArrayList<>();
+		for (Btn b : buttons) {
+			if (!visible(b)) continue;
+			RectF r = bounds(b);
+			if (r.left >= edge && r.right <= getWidth() - edge) continue;
+			Rect out = new Rect();
+			r.roundOut(out);
+			list.add(out);
+		}
+		setSystemGestureExclusionRects(list);
+	}
+
 	@Override
 	protected void onLayout(boolean changed, int l, int t, int r, int b) {
 		super.onLayout(changed, l, t, r, b);
-		// keep the Android back gesture off the side buttons
-		if (Build.VERSION.SDK_INT >= 29)
-			setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t)));
+		updateGestureExclusion();
 	}
 }
