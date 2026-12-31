@@ -1,0 +1,432 @@
+package su.xash.engine;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.os.Build;
+import android.util.SparseArray;
+import android.view.MotionEvent;
+import android.view.View;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+/**
+ * CS-Droid gameplay touch controls. Buttons, commands, art and layout all live here;
+ * touch.cfg is not used for them. The engine only tells us where its script menu
+ * buttons are, and fingers that start on one are passed through to it.
+ */
+public class CsdTouchView extends View {
+	/** passes a finger to the engine; x and y are screen pixels */
+	public interface Passthrough {
+		void send(int device, int finger, int action, float x, float y, float pressure);
+	}
+
+	private static final class Btn {
+		final String name, tex, cmd;
+		final float x1, y1, x2, y2;
+		final boolean shown; // default visibility
+		float cx, cy, scale;
+
+		Btn(String name, String tex, String cmd, float x1, float y1, float x2, float y2, boolean shown) {
+			this.name = name; this.tex = tex; this.cmd = cmd;
+			this.x1 = x1; this.y1 = y1; this.x2 = x2; this.y2 = y2;
+			this.shown = shown;
+		}
+	}
+
+	private static Btn b(String name, String tex, String cmd, double x1, double y1, double x2, double y2) {
+		return new Btn(name, "touch/gfx/" + tex, cmd, (float) x1, (float) y1, (float) x2, (float) y2, true);
+	}
+
+	private static Btn hidden(String name, String tex, String cmd, double x1, double y1, double x2, double y2) {
+		return new Btn(name, "touch/gfx/" + tex, cmd, (float) x1, (float) y1, (float) x2, (float) y2, false);
+	}
+
+	/** keep the names in step with csdOwned[] in zzz-csd.sh */
+	private final Btn[] buttons = {
+		b("jump", "jump", "+jump", .90, .1422, 1, .32),
+		b("walk", "walk", "+speed", .08, .7822, .18, .96),
+		b("score", "score", "+showscores", .92, 0, 1, .1422),
+		b("attack2", "attack2", "+attack2", .78, .1778, .86, .32),
+		b("use", "use", "+use", .92, .3556, 1, .4978),
+		b("reload", "reload", "+reload", 0, .5333, .10, .7111),
+		b("say", "chat_all", "messagemode", .08, .2489, .14, .3556),
+		b("say2", "chat_team", "messagemode2", .16, .2489, .22, .3556),
+		b("change_team", "change_team", "chooseteam", 0, .8178, .06, .9244),
+		b("flight", "flaghtlight", "impulse 100", .74, 0, .80, .1067),
+		b("plus_nvg", "plus", "nvgadjustup", .70, .1067, .76, .2133),
+		b("minus_nvg", "minus", "nvgadjustdown", .62, .1067, .68, .2133),
+		b("nightvision", "nightvision", "nightvision", .66, 0, .72, .1067),
+		b("w1", "w_rifle", "slot1", .10, 0, .16, .1067),
+		b("w2", "w_pistol", "slot2", .18, 0, .24, .1067),
+		b("w3", "w_knife", "slot3", .26, 0, .32, .1067),
+		b("w4", "w_grenade", "slot4", .10, .1422, .16, .2489),
+		b("w5", "w_c4", "slot5", .18, .1422, .24, .2489),
+		b("buy", "buy", "buy", .46, .8533, .54, .9956),
+		b("drop", "drop", "drop", .38, 0, .44, .1067),
+		b("light", "light", "@light", .58, 0, .64, .1067),
+		hidden("cancelselect", "exit", "cancelselect", .48, .1422, .54, .2489),
+		hidden("invprev", "left", "invprev", 0, .7111, .06, .8178),
+		hidden("invnext", "right", "invnext", .06, .7111, .12, .8178),
+		b("radio", "radio", "showvguimenu 38", 0, .3911, .06, .4978),
+		b("spraypaint", "spraypaint", "impulse 201", .82, 0, .88, .1067),
+		b("attack", "attack", "+attack", .78, .3911, .90, .6044),
+		b("duck", "duck", "+duck", .90, .7111, 1, .8889),
+		b("chat", "chat", "@chat", 0, .2489, .06, .3556),
+		hidden("duck_sw", "duck", "crouchtoggle", .80, .7111, .90, .8889),
+		new Btn("show_numbers", "touch_default/show_weapons", "exec touch_default/numbers.cfg",
+				.46f, .7111f, .54f, .8533f, false),
+		b("cmd", "cmdmenu", "exec touch/cmd/cmd", .36, .1422, .42, .2489),
+		b("bots", "botmenu", "exec touch/bots/bots", .28, .1422, .34, .2489),
+		b("say_up", "plus", "chat_scroll_up", .24, .2489, .30, .3556),
+		b("say_down", "minus", "chat_scroll_down", .32, .2489, .38, .3556),
+	};
+
+	// the movement area: the stick starts where the finger lands
+	private static final float MOVE_RIGHT = .5f, MOVE_TOP = .1067f;
+
+	private static final class Finger {
+		Btn btn;
+		float x, y, ox, oy;
+		int device;
+		boolean look, stick, pass;
+	}
+
+	private final SparseArray<Finger> fingers = new SparseArray<>();
+	private final ConcurrentLinkedQueue<String> commands = new ConcurrentLinkedQueue<>();
+	private final ArrayList<float[]> menus = new ArrayList<>(); // engine buttons, screen fractions
+	private final HashMap<String, Bitmap> textures = new HashMap<>();
+	private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final RectF rect = new RectF();
+	private final SharedPreferences prefs;
+	private final Passthrough pass;
+	private float forwardZone = .12f, sideZone = .07f;
+	private float side, forward, lookX, lookY;
+	private int alpha;
+	private boolean editing, chatOpen, lightOpen, nvgOpen;
+	private Btn selected;
+
+	public CsdTouchView(Context c, Passthrough pass) {
+		super(c);
+		this.pass = pass;
+		prefs = c.getSharedPreferences("csdtouch2", Context.MODE_PRIVATE);
+		alpha = prefs.getInt("alpha", 110);
+		for (Btn b : buttons) place(b);
+		loadTextures(c);
+	}
+
+	private void loadTextures(Context c) {
+		try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(c.getAssets().open("valve/extras.pk3"))) {
+			for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+				String n = e.getName();
+				if (!n.startsWith("touch") || !n.endsWith(".png")) continue;
+				Bitmap bm = BitmapFactory.decodeStream(z);
+				if (bm != null) textures.put(n.substring(0, n.length() - 4), bm);
+			}
+		} catch (java.io.IOException e) {
+			android.util.Log.e("CsdTouchView", "textures", e); // buttons fall back to labels
+		}
+	}
+
+	private void place(Btn b) {
+		b.cx = prefs.getFloat(b.name + ".x", (b.x1 + b.x2) / 2);
+		b.cy = prefs.getFloat(b.name + ".y", (b.y1 + b.y2) / 2);
+		b.scale = prefs.getFloat(b.name + ".s", 1);
+	}
+
+	/** UI thread: "forwardzone sidezone" line, then x1 y1 x2 y2 per engine menu button */
+	public void setEngineState(String text) {
+		ArrayList<float[]> list = new ArrayList<>();
+		String[] lines = text.split("\n");
+		try {
+			String[] z = lines[0].split("\t");
+			forwardZone = Math.max(.01f, Float.parseFloat(z[0]));
+			sideZone = Math.max(.01f, Float.parseFloat(z[1]));
+			for (int i = 1; i < lines.length; i++) {
+				String[] t = lines[i].split("\t");
+				if (t.length != 4) continue;
+				list.add(new float[] { Float.parseFloat(t[0]), Float.parseFloat(t[1]),
+						Float.parseFloat(t[2]), Float.parseFloat(t[3]) });
+			}
+		} catch (RuntimeException e) {
+			return;
+		}
+		menus.clear();
+		menus.addAll(list);
+		invalidate();
+	}
+
+	/** engine thread: console commands to run, one per line, or null */
+	public String takeCommands() {
+		StringBuilder s = null;
+		for (String c; (c = commands.poll()) != null; ) {
+			if (s == null) s = new StringBuilder();
+			s.append(c).append('\n');
+		}
+		return s == null ? null : s.toString();
+	}
+
+	/** engine thread: forward, side, look x, look y */
+	public synchronized float[] takeMove() {
+		float[] m = { forward, side, lookX, lookY };
+		lookX = lookY = 0;
+		return m;
+	}
+
+	public void releaseAll() {
+		for (int i = 0; i < fingers.size(); i++) {
+			Finger f = fingers.valueAt(i);
+			up(fingers.keyAt(i), f, f.x, f.y);
+		}
+		fingers.clear();
+		synchronized (this) { side = forward = lookX = lookY = 0; }
+		editing = false;
+		selected = null;
+		invalidate();
+	}
+
+	private boolean visible(Btn b) {
+		switch (b.name) {
+			case "say": case "say2": case "say_up": case "say_down": return chatOpen;
+			case "flight": case "nightvision": return lightOpen;
+			case "plus_nvg": case "minus_nvg": return lightOpen && nvgOpen;
+			default: return prefs.getBoolean(b.name + ".show", b.shown);
+		}
+	}
+
+	/** true if the button can be shown or hidden in the editor (the others open from chat/light) */
+	private static boolean toggleable(Btn b) {
+		return !b.name.startsWith("say") && !b.name.equals("flight")
+				&& !b.name.equals("nightvision") && !b.name.endsWith("_nvg");
+	}
+
+	private RectF bounds(Btn b) {
+		float w = getWidth(), h = getHeight();
+		float bh = (b.y2 - b.y1) * h * b.scale;
+		// the art is square: size both sides from the height so it is never stretched
+		float bw = Math.min((b.x2 - b.x1) * w * b.scale, bh);
+		rect.set(b.cx * w - bw / 2, b.cy * h - bh / 2, b.cx * w + bw / 2, b.cy * h + bh / 2);
+		return rect;
+	}
+
+	private boolean onMenu(float x, float y) {
+		float fx = x / getWidth(), fy = y / getHeight();
+		for (float[] m : menus)
+			if (fx >= m[0] && fx <= m[2] && fy >= m[1] && fy <= m[3]) return true;
+		return false;
+	}
+
+	private Btn find(float x, float y) {
+		for (int i = buttons.length - 1; i >= 0; i--) {
+			Btn b = buttons[i];
+			if ((editing || visible(b)) && bounds(b).contains(x, y)) return b;
+		}
+		return null;
+	}
+
+	private float editX() { return getWidth() * .5f; }
+	private float editY() { return getHeight() * .06f; }
+
+	private static final String[] TOOLS = { "SMALLER", "BIGGER", "OPACITY", "SHOW/HIDE", "RESET" };
+
+	private float toolX(int i) { return getWidth() * (.2f + .15f * i); }
+
+	private void send(Finger f, int id, int action, float x, float y, float pressure) {
+		int[] at = new int[2];
+		getLocationOnScreen(at);
+		pass.send(f.device, id, action, at[0] + x, at[1] + y, pressure);
+	}
+
+	private void down(int device, int id, float x, float y, float pressure) {
+		Finger f = new Finger();
+		f.x = x; f.y = y; f.device = device;
+
+		if (!editing && onMenu(x, y)) { // engine menus sit above our controls
+			f.pass = true;
+			fingers.put(id, f);
+			send(f, id, MotionEvent.ACTION_DOWN, x, y, pressure);
+			return;
+		}
+
+		float unit = getHeight() * .06f;
+		if (Math.abs(x - editX()) < unit && Math.abs(y - editY()) < unit) {
+			boolean on = !editing;
+			releaseAll();
+			editing = on;
+			return;
+		}
+
+		if (editing) {
+			for (int i = 0; i < TOOLS.length; i++) {
+				if (Math.abs(x - toolX(i)) < getHeight() * .07f && Math.abs(y - getHeight() * .3f) < getHeight() * .07f) {
+					tool(i);
+					return;
+				}
+			}
+			f.btn = find(x, y);
+			if (f.btn != null) selected = f.btn;
+			fingers.put(id, f);
+			return;
+		}
+
+		Btn b = find(x, y);
+		if (b != null) {
+			f.btn = b;
+			f.look = b.cmd.startsWith("+attack"); // aim while firing
+			press(b);
+		} else if (x < getWidth() * MOVE_RIGHT && y > getHeight() * MOVE_TOP) {
+			f.stick = true;
+			f.ox = x; f.oy = y;
+		} else {
+			f.look = true;
+		}
+		fingers.put(id, f);
+	}
+
+	private void press(Btn b) {
+		switch (b.name) {
+			case "chat":
+				chatOpen = !chatOpen;
+				return;
+			case "light":
+				lightOpen = !lightOpen;
+				if (!lightOpen) nvgOpen = false;
+				return;
+			case "say": case "say2":
+				chatOpen = false;
+				break;
+			case "nightvision":
+				nvgOpen = !nvgOpen;
+				break;
+		}
+		commands.add(b.cmd);
+	}
+
+	private void tool(int i) {
+		if (i == 2) {
+			alpha = alpha >= 230 ? 50 : alpha + 30;
+			prefs.edit().putInt("alpha", alpha).apply();
+		} else if (i == 4) {
+			prefs.edit().clear().apply();
+			alpha = 110;
+			for (Btn b : buttons) place(b);
+		} else if (selected != null && i == 3) {
+			if (toggleable(selected))
+				prefs.edit().putBoolean(selected.name + ".show", !visible(selected)).apply();
+		} else if (selected != null) {
+			selected.scale = Math.max(.4f, Math.min(3, selected.scale * (i == 0 ? .9f : 1.1f)));
+			prefs.edit().putFloat(selected.name + ".s", selected.scale).apply();
+		}
+	}
+
+	private void move(int id, Finger f, float x, float y, float pressure) {
+		if (f.pass) {
+			send(f, id, MotionEvent.ACTION_MOVE, x, y, pressure);
+		} else if (editing) {
+			if (f.btn != null && (x != f.x || y != f.y)) {
+				f.btn.cx = Math.max(0, Math.min(1, x / getWidth()));
+				f.btn.cy = Math.max(0, Math.min(1, y / getHeight()));
+				prefs.edit().putFloat(f.btn.name + ".x", f.btn.cx).putFloat(f.btn.name + ".y", f.btn.cy).apply();
+			}
+		} else if (f.stick) {
+			synchronized (this) {
+				side = Math.max(-1, Math.min(1, (x - f.ox) / (sideZone * getWidth())));
+				forward = Math.max(-1, Math.min(1, (f.oy - y) / (forwardZone * getHeight())));
+			}
+		} else if (f.look) {
+			synchronized (this) {
+				lookX += (x - f.x) / getWidth();
+				lookY += (y - f.y) / getHeight();
+			}
+		}
+		f.x = x; f.y = y;
+	}
+
+	private void up(int id, Finger f, float x, float y) {
+		if (f.pass) send(f, id, MotionEvent.ACTION_UP, x, y, 0);
+		else if (f.stick) synchronized (this) { side = forward = 0; }
+		else if (f.btn != null && !editing && f.btn.cmd.startsWith("+")) commands.add("-" + f.btn.cmd.substring(1));
+	}
+
+	@Override
+	public boolean onTouchEvent(MotionEvent e) {
+		int a = e.getActionMasked(), i = e.getActionIndex();
+		if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
+			int dev = e.getDeviceId();
+			if (dev < 0) dev -= 1; // same as SDL
+			down(dev, e.getPointerId(i), e.getX(i), e.getY(i), e.getPressure(i));
+		} else if (a == MotionEvent.ACTION_MOVE) {
+			for (int p = 0; p < e.getPointerCount(); p++) {
+				Finger f = fingers.get(e.getPointerId(p));
+				if (f != null) move(e.getPointerId(p), f, e.getX(p), e.getY(p), e.getPressure(p));
+			}
+		} else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP) {
+			Finger f = fingers.get(e.getPointerId(i));
+			if (f != null) {
+				up(e.getPointerId(i), f, e.getX(i), e.getY(i));
+				fingers.remove(e.getPointerId(i));
+			}
+		} else if (a == MotionEvent.ACTION_CANCEL) {
+			boolean was = editing;
+			releaseAll();
+			editing = was;
+		}
+		invalidate();
+		return true;
+	}
+
+	private void oval(Canvas c, float x, float y, float r, String label, boolean on) {
+		paint.setStyle(Paint.Style.FILL);
+		paint.setColor(on ? 0xffffb000 : 0xff000000);
+		paint.setAlpha(alpha / 2);
+		c.drawCircle(x, y, r, paint);
+		paint.setColor(0xffffffff);
+		paint.setAlpha(alpha);
+		paint.setTextAlign(Paint.Align.CENTER);
+		paint.setTextSize(Math.min(r * .4f, getHeight() * .03f));
+		c.drawText(label, x, y + paint.getTextSize() * .35f, paint);
+	}
+
+	@Override
+	protected void onDraw(Canvas c) {
+		float h = getHeight();
+		for (Btn b : buttons) {
+			boolean shown = visible(b);
+			if (!shown && !editing) continue;
+			RectF r = bounds(b);
+			if (!editing && onMenu(r.centerX(), r.centerY())) continue; // covered by a menu
+			boolean on = editing && b == selected;
+			Bitmap bm = textures.get(b.tex);
+			if (bm == null) {
+				oval(c, r.centerX(), r.centerY(), r.height() / 2, b.name.toUpperCase(), on);
+				continue;
+			}
+			int a = Math.min(255, 150 * alpha / 110);
+			paint.setColorFilter(on ? new android.graphics.LightingColorFilter(0xffb000, 0) : null);
+			paint.setColor(0xffffffff);
+			paint.setAlpha(shown ? a : a / 3); // hidden buttons are faint in the editor
+			c.drawBitmap(bm, null, r, paint);
+			paint.setColorFilter(null);
+		}
+		oval(c, editX(), editY(), h * .05f, editing ? "DONE" : "EDIT", editing);
+		if (editing)
+			for (int i = 0; i < TOOLS.length; i++)
+				oval(c, toolX(i), h * .3f, h * .07f, TOOLS[i], false);
+	}
+
+	@Override
+	protected void onLayout(boolean changed, int l, int t, int r, int b) {
+		super.onLayout(changed, l, t, r, b);
+		// keep the Android back gesture off the side buttons
+		if (Build.VERSION.SDK_INT >= 29)
+			setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t)));
+	}
+}
