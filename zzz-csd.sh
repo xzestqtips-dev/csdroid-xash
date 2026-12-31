@@ -408,6 +408,25 @@ void Touch_CsdFrame( void )
 			oy = ( 1.0f - sy ) * 0.5f;
 		}
 
+		// the old layout (touch.cfg): position, size and visibility of the buttons the layer draws
+		for( touch_button_t *b = touch.list_user.first; b && len < sizeof( state ) - 100; b = b->next )
+		{
+			const char *name = b->type == touch_move ? "move" : b->name;
+			float x1, y1, x2, y2;
+
+			if( FBitSet( b->flags, TOUCH_FL_CLIENT ) || b->type == touch_look )
+				continue;
+			if( b->type != touch_move && !Touch_CsdOwned( b ))
+				continue;
+
+			x1 = ox + sx * ( touch.view_x + b->x1 * SCRN_WIDTH( 1 )) / Q_max( refState.width, 1 );
+			x2 = ox + sx * ( touch.view_x + b->x2 * SCRN_WIDTH( 1 )) / Q_max( refState.width, 1 );
+			y1 = oy + sy * ( touch.view_y + b->y1 * SCRN_HEIGHT( 1 )) / Q_max( refState.height, 1 );
+			y2 = oy + sy * ( touch.view_y + b->y2 * SCRN_HEIGHT( 1 )) / Q_max( refState.height, 1 );
+			len += Q_snprintf( state + len, sizeof( state ) - len, "%s\t%f\t%f\t%f\t%f\t%d\n",
+				name, x1, y1, x2, y2, FBitSet( b->flags, TOUCH_FL_HIDE ) ? 1 : 0 );
+		}
+
 		// tell the layer where the remaining engine buttons are
 		for( touch_button_t *b = touch.list_user.first; b && len < sizeof( state ) - 100; b = b->next )
 		{

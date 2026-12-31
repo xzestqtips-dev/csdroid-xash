@@ -18,9 +18,9 @@ import java.util.HashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * CS-Droid gameplay touch controls. Buttons, commands, art and layout all live here;
- * touch.cfg is not used for them. The engine only tells us where its script menu
- * buttons are, and fingers that start on one are passed through to it.
+ * CS-Droid gameplay touch controls. Buttons, commands and art live here; position, size and
+ * visibility come from the old layout (touch.cfg), which the engine sends us, until changed in
+ * this editor. Fingers that start on an engine menu button are passed through to it.
  */
 public class CsdTouchView extends View {
 	/** passes a finger to the engine; x and y are screen pixels */
@@ -30,14 +30,19 @@ public class CsdTouchView extends View {
 
 	private static final class Btn {
 		final String name, tex, cmd;
-		final float x1, y1, x2, y2;
-		final boolean shown; // default visibility
-		float cx, cy, scale;
+		float x1, y1, x2, y2;
+		boolean shown; // default visibility
+		boolean old; // the rect above came from the old layout
+		final float[] builtIn;
+		final boolean builtInShown;
+		float cx, cy, sw, sh;
 
 		Btn(String name, String tex, String cmd, float x1, float y1, float x2, float y2, boolean shown) {
 			this.name = name; this.tex = tex; this.cmd = cmd;
 			this.x1 = x1; this.y1 = y1; this.x2 = x2; this.y2 = y2;
 			this.shown = shown;
+			builtIn = new float[] { x1, y1, x2, y2 };
+			builtInShown = shown;
 		}
 	}
 
@@ -89,8 +94,8 @@ public class CsdTouchView extends View {
 		b("say_down", "minus", "chat_scroll_down", .32, .2489, .38, .3556),
 	};
 
-	// the movement area: the stick starts where the finger lands
-	private static final float MOVE_RIGHT = .5f, MOVE_TOP = .1067f;
+	// the movement area (_move): the stick starts where the finger lands
+	private final Btn move = new Btn("move", "touch/gfx/joy", "_move", 0, .1067f, .5f, .9956f, true);
 
 	private static final class Finger {
 		Btn btn;
@@ -119,6 +124,7 @@ public class CsdTouchView extends View {
 		prefs = c.getSharedPreferences("csdtouch2", Context.MODE_PRIVATE);
 		alpha = prefs.getInt("alpha", 110);
 		for (Btn b : buttons) place(b);
+		place(move);
 		loadTextures(c);
 	}
 
@@ -138,12 +144,45 @@ public class CsdTouchView extends View {
 	private void place(Btn b) {
 		b.cx = prefs.getFloat(b.name + ".x", (b.x1 + b.x2) / 2);
 		b.cy = prefs.getFloat(b.name + ".y", (b.y1 + b.y2) / 2);
-		b.scale = prefs.getFloat(b.name + ".s", 1);
+		float s = prefs.getFloat(b.name + ".s", 1); // saved by the previous editor
+		b.sw = prefs.getFloat(b.name + ".sw", s);
+		b.sh = prefs.getFloat(b.name + ".sh", s);
 	}
 
-	/** UI thread: "forwardzone sidezone" line, then x1 y1 x2 y2 per engine menu button */
+	/** the client's own default layout uses other names for two buttons */
+	private static String alias(String name) {
+		if (name.equals("exit")) return "cancelselect";
+		if (name.equals("numbers")) return "show_numbers";
+		return name;
+	}
+
+	private void applyOldLayout(HashMap<String, float[]> old) {
+		// a button the old layout does not have starts hidden, unless it sent no buttons at all
+		boolean any = old.size() > (old.containsKey("move") ? 1 : 0);
+		for (Btn b : buttons) {
+			float[] r = old.get(b.name);
+			use(b, r);
+			b.shown = r != null ? r[4] == 0 : !any && b.builtInShown;
+			place(b);
+		}
+		float[] r = old.get("move");
+		use(move, r != null && r[4] == 0 ? r : null); // never lose movement
+		place(move);
+	}
+
+	private static void use(Btn b, float[] r) {
+		b.old = r != null;
+		float[] s = r != null ? r : b.builtIn;
+		b.x1 = s[0]; b.y1 = s[1]; b.x2 = s[2]; b.y2 = s[3];
+	}
+
+	/**
+	 * UI thread: "forwardzone sidezone" line, then "name x1 y1 x2 y2 hidden" per old layout
+	 * button and "x1 y1 x2 y2" per engine menu button
+	 */
 	public void setEngineState(String text) {
 		ArrayList<float[]> list = new ArrayList<>();
+		HashMap<String, float[]> old = new HashMap<>();
 		String[] lines = text.split("\n");
 		try {
 			String[] z = lines[0].split("\t");
@@ -151,6 +190,12 @@ public class CsdTouchView extends View {
 			sideZone = Math.max(.01f, Float.parseFloat(z[1]));
 			for (int i = 1; i < lines.length; i++) {
 				String[] t = lines[i].split("\t");
+				if (t.length == 6) {
+					float[] r = new float[5];
+					for (int k = 0; k < 5; k++) r[k] = Float.parseFloat(t[k + 1]);
+					old.put(alias(t[0]), r);
+					continue;
+				}
 				if (t.length != 4) continue;
 				list.add(new float[] { Float.parseFloat(t[0]), Float.parseFloat(t[1]),
 						Float.parseFloat(t[2]), Float.parseFloat(t[3]) });
@@ -160,6 +205,8 @@ public class CsdTouchView extends View {
 		}
 		menus.clear();
 		menus.addAll(list);
+		applyOldLayout(old);
+		updateGestureExclusion();
 		invalidate();
 	}
 
@@ -209,9 +256,11 @@ public class CsdTouchView extends View {
 
 	private RectF bounds(Btn b) {
 		float w = getWidth(), h = getHeight();
-		float bh = (b.y2 - b.y1) * h * b.scale;
-		// the art is square: size both sides from the height so it is never stretched
-		float bw = Math.min((b.x2 - b.x1) * w * b.scale, bh);
+		float bw = (b.x2 - b.x1) * w, bh = (b.y2 - b.y1) * h;
+		// built-in rects are not square: keep the art unstretched until a size is chosen
+		if (!b.old && b != move) bw = Math.min(bw, bh);
+		bw *= b.sw;
+		bh *= b.sh;
 		rect.set(b.cx * w - bw / 2, b.cy * h - bh / 2, b.cx * w + bw / 2, b.cy * h + bh / 2);
 		return rect;
 	}
@@ -234,9 +283,9 @@ public class CsdTouchView extends View {
 	private float editX() { return getWidth() * .5f; }
 	private float editY() { return getHeight() * .06f; }
 
-	private static final String[] TOOLS = { "SMALLER", "BIGGER", "OPACITY", "SHOW/HIDE", "RESET" };
+	private static final String[] TOOLS = { "W -", "W +", "H -", "H +", "OPACITY", "SHOW/HIDE", "RESET" };
 
-	private float toolX(int i) { return getWidth() * (.2f + .15f * i); }
+	private float toolX(int i) { return getWidth() * (.14f + .12f * i); }
 
 	private void send(Finger f, int id, int action, float x, float y, float pressure) {
 		int[] at = new int[2];
@@ -271,6 +320,7 @@ public class CsdTouchView extends View {
 				}
 			}
 			f.btn = find(x, y);
+			if (f.btn == null && bounds(move).contains(x, y)) f.btn = move;
 			if (f.btn != null) selected = f.btn;
 			fingers.put(id, f);
 			return;
@@ -281,7 +331,7 @@ public class CsdTouchView extends View {
 			f.btn = b;
 			f.look = b.cmd.startsWith("+attack"); // aim while firing
 			press(b);
-		} else if (x < getWidth() * MOVE_RIGHT && y > getHeight() * MOVE_TOP) {
+		} else if (bounds(move).contains(x, y)) {
 			f.stick = true;
 			f.ox = x; f.oy = y;
 		} else {
@@ -310,20 +360,59 @@ public class CsdTouchView extends View {
 	}
 
 	private void tool(int i) {
-		if (i == 2) {
+		if (i == 4) {
 			alpha = alpha >= 230 ? 50 : alpha + 30;
 			prefs.edit().putInt("alpha", alpha).apply();
-		} else if (i == 4) {
+		} else if (i == 6) { // back to the old layout
 			prefs.edit().clear().apply();
 			alpha = 110;
 			for (Btn b : buttons) place(b);
-		} else if (selected != null && i == 3) {
-			if (toggleable(selected))
+			place(move);
+		} else if (selected != null && i == 5) {
+			if (selected != move && toggleable(selected))
 				prefs.edit().putBoolean(selected.name + ".show", !visible(selected)).apply();
-		} else if (selected != null) {
-			selected.scale = Math.max(.4f, Math.min(3, selected.scale * (i == 0 ? .9f : 1.1f)));
-			prefs.edit().putFloat(selected.name + ".s", selected.scale).apply();
+		} else if (selected != null && i < 4) {
+			float k = i % 2 == 0 ? 1 / 1.1f : 1.1f;
+			if (i < 2) selected.sw = clampSize(selected.sw * k);
+			else selected.sh = clampSize(selected.sh * k);
+			prefs.edit().putFloat(selected.name + ".sw", selected.sw)
+					.putFloat(selected.name + ".sh", selected.sh).apply();
 		}
+	}
+
+	private static float clampSize(float v) {
+		return Math.max(.3f, Math.min(4, v));
+	}
+
+	/** faint ring at rest; follows the finger while moving */
+	private void drawStick(Canvas c) {
+		RectF zone = bounds(move);
+		float x = zone.centerX(), y = zone.centerY(), r = getHeight() * .13f;
+		float tx = x, ty = y;
+		boolean held = false;
+		for (int i = 0; i < fingers.size(); i++) {
+			Finger f = fingers.valueAt(i);
+			if (!f.stick) continue;
+			held = true;
+			x = f.ox; y = f.oy;
+			tx = x + Math.max(-r, Math.min(r, f.x - x));
+			ty = y + Math.max(-r, Math.min(r, f.y - y));
+		}
+		if (!held) { tx = x; ty = y; }
+		int a = held ? Math.min(255, 150 * alpha / 110) : alpha / 2;
+		Bitmap bm = textures.get(move.tex);
+		paint.setStyle(Paint.Style.FILL);
+		paint.setColor(0xffffffff);
+		paint.setAlpha(a);
+		if (bm != null) {
+			rect.set(x - r, y - r, x + r, y + r);
+			c.drawBitmap(bm, null, rect, paint);
+		} else {
+			paint.setAlpha(a / 3);
+			c.drawCircle(x, y, r, paint);
+			paint.setAlpha(a);
+		}
+		c.drawCircle(tx, ty, r * .35f, paint);
 	}
 
 	private void move(int id, Finger f, float x, float y, float pressure) {
@@ -399,6 +488,18 @@ public class CsdTouchView extends View {
 	@Override
 	protected void onDraw(Canvas c) {
 		float h = getHeight();
+		if (editing) {
+			RectF z = bounds(move);
+			paint.setStyle(Paint.Style.STROKE);
+			paint.setStrokeWidth(h * .005f);
+			paint.setColor(selected == move ? 0xffffb000 : 0xffffffff);
+			c.drawRect(z, paint);
+			paint.setStyle(Paint.Style.FILL);
+			paint.setTextAlign(Paint.Align.CENTER);
+			paint.setTextSize(h * .03f);
+			c.drawText("_move", z.centerX(), z.centerY() - h * .15f, paint);
+		}
+		drawStick(c);
 		for (Btn b : buttons) {
 			boolean shown = visible(b);
 			if (!shown && !editing) continue;
@@ -418,9 +519,18 @@ public class CsdTouchView extends View {
 			paint.setColorFilter(null);
 		}
 		oval(c, editX(), editY(), h * .05f, editing ? "DONE" : "EDIT", editing);
-		if (editing)
+		if (editing) {
 			for (int i = 0; i < TOOLS.length; i++)
 				oval(c, toolX(i), h * .3f, h * .07f, TOOLS[i], false);
+			if (selected != null) {
+				RectF r = bounds(selected);
+				String size = selected.name + "  " + Math.round(r.width()) + " x " + Math.round(r.height());
+				paint.setColor(0xffffffff);
+				paint.setTextAlign(Paint.Align.CENTER);
+				paint.setTextSize(h * .035f);
+				c.drawText(size, getWidth() * .5f, h * .43f, paint);
+			}
+		}
 	}
 
 	// Keep the Android back gesture off the buttons next to the side edges only. Excluding
