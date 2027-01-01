@@ -109,7 +109,7 @@ sub(G, 'static qboolean GL_UploadTexture( gl_texture_t *tex, rgbdata_t *pic )\n{
 	size_t i, n;
 
 	if( !cv )
-		cv = gEngfuncs.Cvar_Get( "csd_vibrance", "1.35", FCVAR_ARCHIVE, "texture colour boost, 1 = original" );
+		cv = gEngfuncs.Cvar_Get( "csd_vibrance", "1", FCVAR_ARCHIVE, "texture colour boost, 1 = original" );
 	if( !cv || cv->value == 1.0f || !pic->buffer )
 		return;
 
@@ -133,6 +133,28 @@ sub(G, 'static qboolean GL_UploadTexture( gl_texture_t *tex, rgbdata_t *pic )\n{
 static qboolean GL_UploadTexture( gl_texture_t *tex, rgbdata_t *pic )
 {''')
 sub(G, '\tGL_ProcessImage( tex, pic );\n\n\tif( !GL_UploadTexture', '\tGL_ProcessImage( tex, pic );\n\tCSD_Vibrance( pic );\n\n\tif( !GL_UploadTexture')
+
+# --- shadow strength: csd_shadows (1 = map lighting, 0 = full bright) ---
+sub('xash3d-fwgs/ref/gl/gl_rsurf.c', '\t\t\tdst[3] = 255;\n\t\t}\n\t}\n}\n', """\t\t\tstatic cvar_t *shadows;
+
+			if( !shadows )
+				shadows = gEngfuncs.Cvar_Get( "csd_shadows", "0.4", FCVAR_ARCHIVE, "map shadow strength, 0 = full bright, 1 = original" );
+
+			if( shadows && shadows->value < 1.0f && !turb )
+			{
+				// with overbright, 128 shows a texture at its own brightness
+				const int flat = gl_overbright.value ? 128 : 255;
+				const float k = bound( 0.0f, shadows->value, 1.0f );
+
+				for( int i = 0; i < 3; i++ )
+					dst[i] = flat + (int)(( dst[i] - flat ) * k );
+			}
+			dst[3] = 255;
+		}
+	}
+}
+""")
+
 PY
 
 # --- smoke: port of CS2 Smoke AMXX v1.23b by skuny (GPL-3.0) ---
