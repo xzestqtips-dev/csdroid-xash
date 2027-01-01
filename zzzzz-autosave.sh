@@ -14,7 +14,7 @@ if "CSD_AutoSave" not in s:
 {
 	static double next;
 	static qboolean was_open;
-	qboolean open = cls.key_dest != key_game;
+	qboolean open = cls.key_dest == key_menu || cls.key_dest == key_console; // not chat
 	qboolean closed = was_open && !open;
 
 	was_open = open;
@@ -23,11 +23,11 @@ if "CSD_AutoSave" not in s:
 	if( next == 0.0 )
 		next = host.realtime + 5.0;
 
-	// every 3 seconds in a menu or the console, and once on leaving it
+	// every 10 seconds in a menu or the console, and once on leaving it
 	if( host.status == HOST_SHUTDOWN || ( !closed && ( !open || host.realtime < next )))
 		return;
 
-	next = host.realtime + 3.0;
+	next = host.realtime + 10.0;
 	Host_WriteConfig();
 	Host_WriteVideoConfig();
 	Host_WriteOpenGLConfig();
