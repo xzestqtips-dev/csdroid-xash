@@ -39,7 +39,7 @@ Touch controls
 - Gameplay buttons are drawn by a full-screen Android layer at the screen's native size, whatever resolution is chosen.
 - Layout editor: tap EDIT at the top centre, drag buttons to move them, and use SMALLER, BIGGER, OPACITY, SHOW/HIDE or RESET. Tap DONE to finish.
 - This layout is stored separately from `touch.cfg`. Layouts made in older builds are not imported.
-- `touch_sensitivity` sets an overall aiming multiplier, equivalent to `sensitivity` on PC.
+- The touch buttons' look area aims with the CS 1.6 formula: `sensitivity` x 0.022 per count, the screen width counting as 1818 counts, equal horizontally and vertically, with `zoom_sensitivity_ratio` when zoomed. `touch_sensitivity` is an extra multiplier.
 - `touch_zoom_sens 1` reduces turning speed while zoomed, using the same scaling as the mouse in CS 1.6.
 - The score button shows the scoreboard while held, and movement continues.
 - Scoped weapons (AWP, Scout, G3SG1, SG550) change zoom once per tap, and the zoom delay is shortened.

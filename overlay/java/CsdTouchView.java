@@ -457,7 +457,7 @@ public class CsdTouchView extends View {
 		} else if (f.look) {
 			synchronized (this) {
 				lookX += (x - f.x) / getWidth();
-				lookY += (y - f.y) / getHeight();
+				lookY += (y - f.y) / getWidth(); // width too: see Touch_Cs16Look
 			}
 		}
 		f.x = x; f.y = y;
