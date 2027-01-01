@@ -235,327 +235,10 @@ print("ok scheme")
 PY
 
 # ===== touch =====
-cat > xash3d-fwgs/android/app/src/main/java/su/xash/engine/CsdTouchView.java <<'JAVA'
-package su.xash.engine;
-
-import android.content.Context;
-import android.content.SharedPreferences;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.util.SparseArray;
-import android.view.MotionEvent;
-import android.view.View;
-
-import java.util.ArrayList;
-import java.util.concurrent.ConcurrentLinkedQueue;
-
-/** diii4a-style full-screen layer. Buttons mirror the engine's own touch layout (touch.cfg). */
-public class CsdTouchView extends View {
-	private static final class Btn {
-		String name = "", cmd = "";
-		float x1, y1, x2, y2;
-		float cx, cy, w, h; // as shown: fractions of the full screen
-	}
-
-	private static final class Finger {
-		Btn btn;
-		float x, y, ox, oy;
-		boolean look, stick;
-	}
-
-	private ArrayList<Btn> buttons = new ArrayList<>();
-	private final SparseArray<Finger> fingers = new SparseArray<>();
-	private final ConcurrentLinkedQueue<String> events = new ConcurrentLinkedQueue<>();
-	private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-	private final SharedPreferences prefs;
-	private float forwardZone = .12f, sideZone = .07f;
-	private float side, forward, lookX, lookY;
-	private int alpha;
-	private boolean editing;
-	private Btn selected;
-
-	public CsdTouchView(Context c) {
-		super(c);
-		prefs = c.getSharedPreferences("csdtouch2", Context.MODE_PRIVATE);
-		alpha = prefs.getInt("alpha", 110);
-	}
-
-	/** UI thread: "zones" line, then name, command, x1, y1, x2, y2 per visible button */
-	public void setLayout(String text) {
-		ArrayList<Btn> list = new ArrayList<>();
-		String[] lines = text.split("\n");
-		try {
-			String[] z = lines[0].split("\t");
-			forwardZone = Math.max(.01f, Float.parseFloat(z[0]));
-			sideZone = Math.max(.01f, Float.parseFloat(z[1]));
-			for (int i = 1; i < lines.length; i++) {
-				String[] t = lines[i].split("\t", -1);
-				if (t.length != 6) continue;
-				Btn b = new Btn();
-				b.name = t[0];
-				b.cmd = t[1];
-				b.x1 = Float.parseFloat(t[2]);
-				b.y1 = Float.parseFloat(t[3]);
-				b.x2 = Float.parseFloat(t[4]);
-				b.y2 = Float.parseFloat(t[5]);
-				place(b);
-				list.add(b);
-			}
-		} catch (NumberFormatException e) {
-			return;
-		}
-		boolean canMove = false, canPause = false;
-		for (Btn b : list) {
-			canMove |= isStick(b);
-			canPause |= b.cmd.equals("escape");
-		}
-		if (!canMove) list.add(0, fallback("move", "_move", 0, .11f, .5f, 1));
-		if (!canPause) list.add(fallback("menu", "escape", .46f, .12f, .54f, .22f));
-		buttons = list;
-		selected = null;
-		invalidate();
-	}
-
-	private Btn fallback(String name, String cmd, float x1, float y1, float x2, float y2) {
-		Btn b = new Btn();
-		b.name = name;
-		b.cmd = cmd;
-		b.x1 = x1; b.y1 = y1; b.x2 = x2; b.y2 = y2;
-		place(b);
-		return b;
-	}
-
-	/** the old position and size, unless it was changed in this editor */
-	private void place(Btn b) {
-		boolean menu = b.cmd.equals("escape"); // always starts in the top left corner
-		b.cx = prefs.getFloat(b.name + ".x", menu ? .01f + (b.x2 - b.x1) / 2 : (b.x1 + b.x2) / 2);
-		b.cy = prefs.getFloat(b.name + ".y", menu ? .02f + (b.y2 - b.y1) / 2 : (b.y1 + b.y2) / 2);
-		float k = prefs.getFloat(b.name + ".s", 1);
-		b.w = (b.x2 - b.x1) * k;
-		b.h = (b.y2 - b.y1) * k;
-	}
-
-	/** engine thread: presses ("1 name") and releases ("0 name"), or null */
-	public String takeCommands() {
-		StringBuilder s = null;
-		for (String c; (c = events.poll()) != null; ) {
-			if (s == null) s = new StringBuilder();
-			s.append(c).append('\n');
-		}
-		return s == null ? null : s.toString();
-	}
-
-	/** engine thread: forward, side, look x, look y */
-	public synchronized float[] takeMove() {
-		float[] m = { forward, side, lookX, lookY };
-		lookX = lookY = 0;
-		return m;
-	}
-
-	public void releaseAll() {
-		for (int i = 0; i < fingers.size(); i++) up(fingers.valueAt(i));
-		fingers.clear();
-		synchronized (this) { side = forward = lookX = lookY = 0; }
-		editing = false;
-		invalidate();
-	}
-
-	private static boolean isZone(Btn b) {
-		return b.cmd.equals("_move");
-	}
-
-	private static boolean isStick(Btn b) {
-		return b.cmd.equals("_move") || b.cmd.equals("_joy") || b.cmd.equals("_dpad");
-	}
-
-	private boolean inside(Btn b, float x, float y) {
-		return Math.abs(x - b.cx * getWidth()) <= b.w * getWidth() / 2
-				&& Math.abs(y - b.cy * getHeight()) <= b.h * getHeight() / 2;
-	}
-
-	private Btn find(float x, float y) {
-		Btn zone = null;
-		for (int i = buttons.size() - 1; i >= 0; i--) {
-			Btn b = buttons.get(i);
-			if (b.cmd.equals("_look") || !inside(b, x, y)) continue;
-			if (!isZone(b)) return b;
-			zone = b;
-		}
-		return editing ? null : zone;
-	}
-
-	private float editX() { return getWidth() * .5f; }
-	private float editY() { return getHeight() * .06f; }
-
-	private void up(Finger f) {
-		if (f.stick) synchronized (this) { side = forward = 0; }
-		else if (f.btn != null && !editing) events.add("0 " + f.btn.name);
-	}
-
-	private void down(int id, float x, float y) {
-		float unit = getHeight() * .06f;
-		if (Math.abs(x - editX()) < unit && Math.abs(y - editY()) < unit) {
-			boolean on = !editing;
-			releaseAll();
-			editing = on;
-			selected = null;
-			return;
-		}
-		Finger f = new Finger();
-		f.x = x; f.y = y;
-		Btn b = find(x, y);
-		if (editing) {
-			if (b != null) selected = b;
-			else if (Math.abs(y - getHeight() * .25f) < getHeight() * .07f) tool(x / getWidth());
-			f.btn = b;
-		} else if (b != null && isStick(b)) {
-			f.stick = true;
-			f.btn = b;
-			// a move zone starts where the finger lands, a joystick at its centre
-			f.ox = isZone(b) ? x : b.cx * getWidth();
-			f.oy = isZone(b) ? y : b.cy * getHeight();
-			fingers.put(id, f);
-			move(f, x, y);
-			return;
-		} else if (b != null) {
-			f.btn = b;
-			f.look = b.cmd.startsWith("+attack");
-			events.add("1 " + b.name);
-		} else {
-			f.look = true;
-		}
-		fingers.put(id, f);
-	}
-
-	private void tool(float x) {
-		int i = (int) Math.floor((x - .125f) / .15f);
-		if (i == 0) resize(.9f);
-		else if (i == 1) resize(1.1f);
-		else if (i == 2) fade(-26);
-		else if (i == 3) fade(26);
-		else if (i == 4) { // back to the old layout
-			prefs.edit().clear().apply();
-			alpha = 110;
-			for (Btn b : buttons) place(b);
-		}
-	}
-
-	private void fade(int by) {
-		alpha = Math.max(0, Math.min(255, alpha + by));
-		prefs.edit().putInt("alpha", alpha).apply();
-	}
-
-	private void resize(float by) {
-		if (selected == null) return;
-		float k = prefs.getFloat(selected.name + ".s", 1) * by;
-		prefs.edit().putFloat(selected.name + ".s", Math.max(.4f, Math.min(3, k))).apply();
-		place(selected);
-	}
-
-	private void move(Finger f, float x, float y) {
-		if (editing) {
-			if (f.btn != null && !isZone(f.btn) && (x != f.x || y != f.y)) {
-				f.btn.cx = Math.max(0, Math.min(1, x / getWidth()));
-				f.btn.cy = Math.max(0, Math.min(1, y / getHeight()));
-				prefs.edit().putFloat(f.btn.name + ".x", f.btn.cx).putFloat(f.btn.name + ".y", f.btn.cy).apply();
-			}
-		} else if (f.stick) {
-			float rx = isZone(f.btn) ? sideZone * getWidth() : f.btn.w * getWidth() / 2;
-			float ry = isZone(f.btn) ? forwardZone * getHeight() : f.btn.h * getHeight() / 2;
-			synchronized (this) {
-				side = Math.max(-1, Math.min(1, (x - f.ox) / rx));
-				forward = Math.max(-1, Math.min(1, (f.oy - y) / ry));
-			}
-		} else if (f.look) {
-			synchronized (this) {
-				lookX += (x - f.x) / getWidth();
-				lookY += (y - f.y) / getHeight();
-			}
-		}
-		f.x = x; f.y = y;
-	}
-
-	@Override
-	public boolean onTouchEvent(MotionEvent e) {
-		int a = e.getActionMasked(), i = e.getActionIndex();
-		if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
-			down(e.getPointerId(i), e.getX(i), e.getY(i));
-		} else if (a == MotionEvent.ACTION_MOVE) {
-			for (int p = 0; p < e.getPointerCount(); p++) {
-				Finger f = fingers.get(e.getPointerId(p));
-				if (f != null) move(f, e.getX(p), e.getY(p));
-			}
-		} else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP) {
-			Finger f = fingers.get(e.getPointerId(i));
-			if (f != null) {
-				up(f);
-				fingers.remove(e.getPointerId(i));
-			}
-		} else if (a == MotionEvent.ACTION_CANCEL) {
-			boolean was = editing;
-			releaseAll();
-			editing = was;
-		}
-		invalidate();
-		return true;
-	}
-
-	private void oval(Canvas c, float x, float y, float rx, float ry, String label, boolean on, int a) {
-		paint.setStyle(Paint.Style.FILL);
-		paint.setColor(on ? 0xffffb000 : 0xff000000);
-		paint.setAlpha(a * a / 255);
-		c.drawOval(x - rx, y - ry, x + rx, y + ry, paint);
-		paint.setStyle(Paint.Style.STROKE);
-		paint.setStrokeWidth(Math.max(2, getHeight() * .004f));
-		paint.setColor(0xffffffff);
-		paint.setAlpha(a);
-		c.drawOval(x - rx, y - ry, x + rx, y + ry, paint);
-		paint.setStyle(Paint.Style.FILL);
-		paint.setAlpha(a);
-		paint.setTextAlign(Paint.Align.CENTER);
-		paint.setTextSize(Math.min(ry * .5f, getHeight() * .03f));
-		c.drawText(label, x, y + paint.getTextSize() * .35f, paint);
-	}
-
-	/** a ring where the move stick is, with a knob that follows the finger */
-	private void drawStick(Canvas c) {
-		boolean zone = false;
-		for (Btn b : buttons) zone |= isZone(b);
-		if (!zone) return;
-		float w = getWidth(), h = getHeight(), x = w * .14f, y = h * .72f;
-		for (int i = 0; i < fingers.size(); i++) {
-			Finger f = fingers.valueAt(i);
-			if (f.stick && isZone(f.btn)) { x = f.ox; y = f.oy; }
-		}
-		float sx, sy, r = h * .14f;
-		synchronized (this) { sx = side; sy = forward; }
-		oval(c, x, y, r, r, "", false, alpha);
-		oval(c, x + sx * r, y - sy * r, r * .4f, r * .4f, "MOVE", false, alpha);
-	}
-
-	@Override
-	protected void onDraw(Canvas c) {
-		float w = getWidth(), h = getHeight();
-		for (Btn b : buttons) {
-			if (isZone(b) || b.cmd.equals("_look")) continue;
-			String label = b.name.matches("w[0-9]") ? b.name.substring(1) : b.name.replace('_', ' ').toUpperCase();
-			oval(c, b.cx * w, b.cy * h, b.w * w / 2, b.h * h / 2, label, editing && b == selected,
-					editing ? Math.max(alpha, 90) : alpha);
-		}
-		drawStick(c);
-		oval(c, editX(), editY(), h * .05f, h * .05f, editing ? "DONE" : "EDIT", editing, Math.max(alpha, 40));
-		if (editing) {
-			String[] tools = { "SMALLER", "BIGGER", "FADE -", "FADE +", "RESET" };
-			for (int i = 0; i < tools.length; i++)
-				oval(c, w * (.2f + .15f * i), h * .25f, h * .07f, h * .07f, tools[i], false, 200);
-			paint.setAlpha(255);
-			c.drawText("OPACITY " + Math.round(alpha * 100 / 255f) + "%", w * .5f, h * .37f, paint);
-		}
-	}
-}
-JAVA
+cp overlay/java/CsdTouchView.java xash3d-fwgs/android/app/src/main/java/su/xash/engine/CsdTouchView.java
 # Replaces the in-game touch controls with a full-screen Android layer (CsdTouchView).
-# Menus, buy/team/radio menus stay on the engine. csd_overlay 0 = old controls.
+# Gameplay buttons are entirely CsdTouchView's. The engine keeps only script menus, custom and
+# client (spectator/MOTD) buttons. csd_overlay 0 = old controls.
 python3 - <<'PY'
 R = "xash3d-fwgs/"
 J = R + "android/app/src/main/java/su/xash/engine/XashActivity.java"
@@ -638,109 +321,132 @@ if "csd_overlay" not in s:
     b = s.index(end, a) + len(end)
     block = s[a:b]
     s = s[:a] + "\t\tTouch_CsdLook( dx, dy );\n" + s[b:]
-    sub("static CVAR_DEFINE( touch_emulate", "static CVAR_DEFINE_AUTO( csd_overlay, \"1\", FCVAR_ARCHIVE, \"full-screen Android touch controls\" );\nstatic void Touch_CsdLook( float dx, float dy );\nstatic qboolean Touch_CsdActive( void );\nstatic CVAR_DEFINE( touch_emulate")
+    sub("static CVAR_DEFINE( touch_emulate", "static CVAR_DEFINE_AUTO( csd_overlay, \"1\", FCVAR_ARCHIVE, \"full-screen Android touch controls\" );\nstatic void Touch_CsdLook( float dx, float dy );\nstatic qboolean Touch_CsdActive( void );\nstatic qboolean Touch_CsdEnabled( void );\nstatic qboolean Touch_CsdOwned( const touch_button_t *b );\nstatic CVAR_DEFINE( touch_emulate")
     sub("Cvar_RegisterVariable( &touch_sensitivity );", "Cvar_RegisterVariable( &touch_sensitivity );\n\tCvar_RegisterVariable( &csd_overlay );")
     sub("void Touch_GetMove( float *forward, float *side, float *pitch, float *yaw )\n{\n",
         '''static void Touch_CsdLook( float dx, float dy )
 {
 ''' + block + '''}
 
-static qboolean Touch_CsdActive( void )
+static qboolean Touch_CsdEnabled( void )
 {
 #if XASH_ANDROID
-	return csd_overlay.value && cls.key_dest == key_game && cls.state == ca_active && !touch.clientonly;
+	return csd_overlay.value && touch_enable.value;
 #else
 	return false;
 #endif
 }
 
-// presses and releases from the Android layer, run the same way as engine touches
-void Touch_CsdInput( const char *events )
+static qboolean Touch_CsdActive( void )
 {
-	while( *events )
+#if XASH_ANDROID
+	// off while the engine's own editor is open, so it can be seen and used
+	return Touch_CsdEnabled( ) && cls.key_dest == key_game && cls.state == ca_active
+		&& !touch.clientonly && touch.state == state_none;
+#else
+	return false;
+#endif
+}
+
+// buttons CsdTouchView implements itself; keep in step with its table
+static qboolean Touch_CsdOwned( const touch_button_t *b )
+{
+	static const char *const csdOwned[] =
 	{
-		const char *end = Q_strchr( events, '\\n' );
-		char name[32];
-		int down = events[0] == '1';
+		"move", "look", "touch_edit", "jump", "walk", "score", "attack2", "use", "reload", "say", "say2",
+		"change_team", "flight", "plus_nvg", "minus_nvg", "nightvision", "w1", "w2", "w3", "w4", "w5",
+		"buy", "drop", "light", "cancelselect", "invprev", "invnext", "radio", "spraypaint", "attack",
+		"duck", "chat", "duck_sw", "show_numbers", "cmd", "bots", "say_up", "say_down", "exit", "numbers",
+	};
 
-		if( !end || end - events < 3 )
-			break;
+	if( !Touch_CsdEnabled( ) || FBitSet( b->flags, TOUCH_FL_CLIENT ))
+		return false;
 
-		Q_strncpy( name, events + 2, Q_min( sizeof( name ), (size_t)( end - events - 1 )));
-		events = end + 1;
-
-		if( down && !Q_strcmp( name, "menu" ))
-		{
-			qboolean own = false;
-
-			for( touch_button_t *b = touch.list_user.first; b; b = b->next )
-				own |= !Q_strcmp( b->name, name ) && Touch_IsVisible( b );
-
-			if( !own )
-			{
-				Cbuf_AddText( "escape\\n" );
-				continue;
-			}
-		}
-
-		for( touch_button_t *b = touch.list_user.first; b; b = b->next )
-		{
-			char command[256];
-
-			if( b->type != touch_command || Q_strcmp( b->name, name ))
-				continue;
-
-			if( b->command[0] == '+' && FBitSet( b->flags, TOUCH_FL_COMMAND_LATCH ))
-			{
-				if( !down )
-					break;
-				b->latched = !b->latched;
-				Q_snprintf( command, sizeof( command ), "%c%s\\n", b->latched ? '+' : '-', b->command + 1 );
-			}
-			else if( down )
-				Q_snprintf( command, sizeof( command ), "%s\\n", b->command );
-			else if( b->command[0] == '+' )
-				Q_snprintf( command, sizeof( command ), "-%s\\n", b->command + 1 );
-			else break;
-
-			Touch_AddButtonCommand( b, command );
-			break;
-		}
+	for( int i = 0; i < ARRAYSIZE( csdOwned ); i++ )
+	{
+		if( !Q_strcmp( b->name, csdOwned[i] ))
+			return true;
 	}
+
+	return false;
+}
+
+// console commands from the Android layer (a fixed set built into CsdTouchView)
+void Touch_CsdInput( const char *commands )
+{
+	Cbuf_AddText( commands );
 }
 
 void Touch_CsdFrame( void )
 {
 #if XASH_ANDROID
-	static char layout[16384], last[16384];
+	static char state[8192], last[8192];
 	qboolean active = Touch_CsdActive( ), changed = false;
 
 	if( active )
 	{
-		size_t len = Q_snprintf( layout, sizeof( layout ), "%f\\t%f\\n", touch_forwardzone.value, touch_sidezone.value );
+		size_t len = Q_snprintf( state, sizeof( state ), "%f\\t%f\\n", touch_forwardzone.value, touch_sidezone.value );
+		float ww = Cvar_VariableValue( "width" ), wh = Cvar_VariableValue( "height" );
+		float ox = 0.0f, oy = 0.0f, sx = 1.0f, sy = 1.0f;
 
-		for( touch_button_t *b = touch.list_user.first; b && len < sizeof( layout ) - 400; b = b->next )
+		// csd_stretch 0: the picture is centred inside the window
+		if( csd_stretch.value <= 0.0f && ww > 0 && wh > 0 && refState.width > 0 && refState.height > 0 )
 		{
-			if( !Touch_IsVisible( b ) || b->type == touch_wheel || !Q_strcmp( b->command, "touch_enableedit" ))
-				continue;
+			float scale;
 
-			len += Q_snprintf( layout + len, sizeof( layout ) - len, "%s\\t%s\\t%f\\t%f\\t%f\\t%f\\n",
-				b->name, b->type == touch_command ? b->command : ( b->type == touch_move ? "_move" :
-				( b->type == touch_look ? "_look" : "_joy" )), b->x1, b->y1, b->x2, b->y2 );
+			if( ref.rotation & 1 )
+			{
+				float t = ww;
+				ww = wh;
+				wh = t;
+			}
+
+			scale = Q_min( ww / refState.width, wh / refState.height );
+			sx = refState.width * scale / ww;
+			sy = refState.height * scale / wh;
+			ox = ( 1.0f - sx ) * 0.5f;
+			oy = ( 1.0f - sy ) * 0.5f;
 		}
 
-		for( char *p = layout; *p; p++ )
-			if( (byte)*p > 127 ) *p = '?';
-
-		if( Q_strcmp( layout, last ))
+		// the old layout (touch.cfg). Raw screen fractions and the shape factor only, nothing
+		// from the render size: the layer turns them into real screen pixels itself
+		for( touch_button_t *b = touch.list_user.first; b && len < sizeof( state ) - 100; b = b->next )
 		{
-			Q_strncpy( last, layout, sizeof( last ));
+			const char *name = b->type == touch_move ? "move" : b->name;
+
+			if( FBitSet( b->flags, TOUCH_FL_CLIENT ) || b->type == touch_look )
+				continue;
+			if( b->type != touch_move && !Touch_CsdOwned( b ))
+				continue;
+
+			len += Q_snprintf( state + len, sizeof( state ) - len, "%s\\t%f\\t%f\\t%f\\t%f\\t%d\\t%f\\n",
+				name, b->x1, b->y1, b->x2, b->y2, FBitSet( b->flags, TOUCH_FL_HIDE ) ? 1 : 0, b->aspect );
+		}
+
+		// tell the layer where the remaining engine buttons are
+		for( touch_button_t *b = touch.list_user.first; b && len < sizeof( state ) - 100; b = b->next )
+		{
+			float x1, y1, x2, y2;
+
+			if( !Touch_IsVisible( b ) || b->type == touch_move || b->type == touch_look )
+				continue;
+
+			x1 = ox + sx * ( touch.view_x + b->x1 * SCRN_WIDTH( 1 )) / Q_max( refState.width, 1 );
+			x2 = ox + sx * ( touch.view_x + b->x2 * SCRN_WIDTH( 1 )) / Q_max( refState.width, 1 );
+			y1 = oy + sy * ( touch.view_y + b->y1 * SCRN_HEIGHT( 1 )) / Q_max( refState.height, 1 );
+			y2 = oy + sy * ( touch.view_y + b->y2 * SCRN_HEIGHT( 1 )) / Q_max( refState.height, 1 );
+			len += Q_snprintf( state + len, sizeof( state ) - len, "%f\\t%f\\t%f\\t%f\\n", x1, y1, x2, y2 );
+		}
+
+		if( Q_strcmp( state, last ))
+		{
+			Q_strncpy( last, state, sizeof( last ));
 			changed = true;
 		}
 	}
 	else last[0] = 0;
 
-	Android_CsdFrame( active, changed ? layout : NULL );
+	Android_CsdFrame( active, changed ? state : NULL );
 #endif
 }
 
@@ -757,7 +463,10 @@ void Touch_GetMove( float *forward, float *side, float *pitch, float *yaw )
 	}
 #endif
 ''')
-    sub("void Touch_Draw( qboolean in_menu )\n{\n", "void Touch_Draw( qboolean in_menu )\n{\n\tif( Touch_CsdActive( ))\n\t\treturn;\n\n")
+    sub("static qboolean Touch_IsVisible( touch_button_t *button )\n{\n",
+        "static qboolean Touch_IsVisible( touch_button_t *button )\n{\n\tif( Touch_CsdOwned( button ))\n\t\treturn false; // CsdTouchView has its own\n\n")
+    sub("touch.state != state_none || cls.key_dest != key_game || cls.state != ca_active",
+        "Touch_CsdEnabled( ) || touch.state != state_none || cls.key_dest != key_game || cls.state != ca_active")
     if '#include "platform/platform.h"' not in s:
         sub('#include "client.h"\n', '#include "client.h"\n#include "platform/platform.h"\n')
     open(T, "w").write(s)
@@ -779,7 +488,15 @@ edit(J, "\tprivate static int csdReqW, csdReqH;\n",
 \t\t\t\tcsdTouch.setVisibility(inGame ? View.VISIBLE : View.GONE);
 \t\t\t});
 \t\t}
-\t\tif (layout != null)\n\t\t\trunOnUiThread(() -> { if (csdTouch != null) csdTouch.setLayout(layout); });\n\t\treturn csdTouch == null ? null : csdTouch.takeCommands();
+\t\tif (layout != null)\n\t\t\trunOnUiThread(() -> { if (csdTouch != null) csdTouch.setEngineState(layout); });\n\t\treturn csdTouch == null ? null : csdTouch.takeCommands();
+\t}
+
+\t// a finger on an engine menu button: screen pixels to fractions of the game surface
+\tprivate void csdPass(int dev, int finger, int action, float x, float y, float p) {
+\t\tif (mSurface == null || mSurface.getWidth() <= 0 || mSurface.getHeight() <= 0) return;
+\t\tint[] at = new int[2];
+\t\tmSurface.getLocationOnScreen(at);
+\t\tcsdSendTouch(dev, finger, action, (x - at[0]) / mSurface.getWidth(), (y - at[1]) / mSurface.getHeight(), p);
 \t}
 
 \tprivate float[] csdMove() {
@@ -789,7 +506,7 @@ edit(J, "\tprivate static int csdReqW, csdReqH;\n",
 \tprivate static int csdReqW, csdReqH;
 ''', "CsdTouchView csdTouch")
 edit(J, "\t\tSoftKeyboardPan.assistActivity(this);\n",
-     "\t\tSoftKeyboardPan.assistActivity(this);\n\n\t\tcsdTouch = new CsdTouchView(this);\n\t\tcsdTouch.setVisibility(View.GONE);\n\t\taddContentView(csdTouch, new android.view.ViewGroup.LayoutParams(-1, -1));\n",
+     "\t\tSoftKeyboardPan.assistActivity(this);\n\n\t\tcsdTouch = new CsdTouchView(this, this::csdPass);\n\t\tcsdTouch.game = mSurface;\n\t\tcsdTouch.setVisibility(View.GONE);\n\t\taddContentView(csdTouch, new android.view.ViewGroup.LayoutParams(-1, -1));\n",
      "new CsdTouchView")
 print("ok touch")
 PY
