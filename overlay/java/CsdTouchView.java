@@ -33,6 +33,7 @@ public class CsdTouchView extends View {
 		float x1, y1, x2, y2;
 		boolean shown; // default visibility
 		boolean old; // the rect above came from the old layout
+		float aspect; // old layout: height = width * aspect in screen pixels, 0 = use y2
 		final float[] builtIn;
 		final boolean builtInShown;
 		float cx, cy, sw, sh;
@@ -112,6 +113,8 @@ public class CsdTouchView extends View {
 	private final RectF rect = new RectF();
 	private final SharedPreferences prefs;
 	private final Passthrough pass;
+	View game; // the game surface; smaller than this view with black bars
+	private final int[] gameAt = new int[2], viewAt = new int[2];
 	private float forwardZone = .12f, sideZone = .07f;
 	private float side, forward, lookX, lookY;
 	private int alpha;
@@ -172,12 +175,13 @@ public class CsdTouchView extends View {
 
 	private static void use(Btn b, float[] r) {
 		b.old = r != null;
+		b.aspect = r != null ? r[5] : 0;
 		float[] s = r != null ? r : b.builtIn;
 		b.x1 = s[0]; b.y1 = s[1]; b.x2 = s[2]; b.y2 = s[3];
 	}
 
 	/**
-	 * UI thread: "forwardzone sidezone" line, then "name x1 y1 x2 y2 hidden" per old layout
+	 * UI thread: "forwardzone sidezone" line, then "name x1 y1 x2 y2 hidden aspect" per old layout
 	 * button and "x1 y1 x2 y2" per engine menu button
 	 */
 	public void setEngineState(String text) {
@@ -190,9 +194,9 @@ public class CsdTouchView extends View {
 			sideZone = Math.max(.01f, Float.parseFloat(z[1]));
 			for (int i = 1; i < lines.length; i++) {
 				String[] t = lines[i].split("\t");
-				if (t.length == 6) {
-					float[] r = new float[5];
-					for (int k = 0; k < 5; k++) r[k] = Float.parseFloat(t[k + 1]);
+				if (t.length == 7) {
+					float[] r = new float[6];
+					for (int k = 0; k < 6; k++) r[k] = Float.parseFloat(t[k + 1]);
 					old.put(alias(t[0]), r);
 					continue;
 				}
@@ -257,16 +261,27 @@ public class CsdTouchView extends View {
 	private RectF bounds(Btn b) {
 		float w = getWidth(), h = getHeight();
 		float bw = (b.x2 - b.x1) * w, bh = (b.y2 - b.y1) * h;
+		if (b.aspect > 0) bh = bw * b.aspect;
 		// built-in rects are not square: keep the art unstretched until a size is chosen
 		if (!b.old && b != move) bw = Math.min(bw, bh);
 		bw *= b.sw;
 		bh *= b.sh;
-		rect.set(b.cx * w - bw / 2, b.cy * h - bh / 2, b.cx * w + bw / 2, b.cy * h + bh / 2);
+		float cy = b.cy * h;
+		if (b.aspect > 0 && !prefs.contains(b.name + ".y"))
+			cy = b.y1 * h + (b.x2 - b.x1) * w * b.aspect / 2;
+		rect.set(b.cx * w - bw / 2, cy - bh / 2, b.cx * w + bw / 2, cy + bh / 2);
 		return rect;
 	}
 
 	private boolean onMenu(float x, float y) {
+		// menu rects are fractions of the game surface, not of the screen
 		float fx = x / getWidth(), fy = y / getHeight();
+		if (game != null && game.getWidth() > 0 && game.getHeight() > 0) {
+			game.getLocationOnScreen(gameAt);
+			getLocationOnScreen(viewAt);
+			fx = (x + viewAt[0] - gameAt[0]) / game.getWidth();
+			fy = (y + viewAt[1] - gameAt[1]) / game.getHeight();
+		}
 		for (float[] m : menus)
 			if (fx >= m[0] && fx <= m[2] && fy >= m[1] && fy <= m[3]) return true;
 		return false;

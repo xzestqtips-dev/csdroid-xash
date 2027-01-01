@@ -408,23 +408,19 @@ void Touch_CsdFrame( void )
 			oy = ( 1.0f - sy ) * 0.5f;
 		}
 
-		// the old layout (touch.cfg): position, size and visibility of the buttons the layer draws
+		// the old layout (touch.cfg). Raw screen fractions and the shape factor only, nothing
+		// from the render size: the layer turns them into real screen pixels itself
 		for( touch_button_t *b = touch.list_user.first; b && len < sizeof( state ) - 100; b = b->next )
 		{
 			const char *name = b->type == touch_move ? "move" : b->name;
-			float x1, y1, x2, y2;
 
 			if( FBitSet( b->flags, TOUCH_FL_CLIENT ) || b->type == touch_look )
 				continue;
 			if( b->type != touch_move && !Touch_CsdOwned( b ))
 				continue;
 
-			x1 = ox + sx * ( touch.view_x + b->x1 * SCRN_WIDTH( 1 )) / Q_max( refState.width, 1 );
-			x2 = ox + sx * ( touch.view_x + b->x2 * SCRN_WIDTH( 1 )) / Q_max( refState.width, 1 );
-			y1 = oy + sy * ( touch.view_y + b->y1 * SCRN_HEIGHT( 1 )) / Q_max( refState.height, 1 );
-			y2 = oy + sy * ( touch.view_y + b->y2 * SCRN_HEIGHT( 1 )) / Q_max( refState.height, 1 );
-			len += Q_snprintf( state + len, sizeof( state ) - len, "%s\\t%f\\t%f\\t%f\\t%f\\t%d\\n",
-				name, x1, y1, x2, y2, FBitSet( b->flags, TOUCH_FL_HIDE ) ? 1 : 0 );
+			len += Q_snprintf( state + len, sizeof( state ) - len, "%s\\t%f\\t%f\\t%f\\t%f\\t%d\\t%f\\n",
+				name, b->x1, b->y1, b->x2, b->y2, FBitSet( b->flags, TOUCH_FL_HIDE ) ? 1 : 0, b->aspect );
 		}
 
 		// tell the layer where the remaining engine buttons are
@@ -510,7 +506,7 @@ edit(J, "\tprivate static int csdReqW, csdReqH;\n",
 \tprivate static int csdReqW, csdReqH;
 ''', "CsdTouchView csdTouch")
 edit(J, "\t\tSoftKeyboardPan.assistActivity(this);\n",
-     "\t\tSoftKeyboardPan.assistActivity(this);\n\n\t\tcsdTouch = new CsdTouchView(this, this::csdPass);\n\t\tcsdTouch.setVisibility(View.GONE);\n\t\taddContentView(csdTouch, new android.view.ViewGroup.LayoutParams(-1, -1));\n",
+     "\t\tSoftKeyboardPan.assistActivity(this);\n\n\t\tcsdTouch = new CsdTouchView(this, this::csdPass);\n\t\tcsdTouch.game = mSurface;\n\t\tcsdTouch.setVisibility(View.GONE);\n\t\taddContentView(csdTouch, new android.view.ViewGroup.LayoutParams(-1, -1));\n",
      "new CsdTouchView")
 print("ok touch")
 PY
