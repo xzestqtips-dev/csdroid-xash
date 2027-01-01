@@ -90,7 +90,7 @@ public class CsdTouchView extends View {
 		new Btn("show_numbers", "touch_default/show_weapons", "exec touch_default/numbers.cfg",
 				.46f, .7111f, .54f, .8533f, false),
 		b("cmd", "cmdmenu", "exec touch/cmd/cmd", .36, .1422, .42, .2489),
-		b("bots", "botmenu", "exec touch/bots/bots", .28, .1422, .34, .2489),
+		b("bots", "botmenu", "yb menu", .28, .1422, .34, .2489),
 		b("menu", "menu", "escape", .01, .02, .09, .12), // no picture: labelled circle
 		b("say_up", "plus", "chat_scroll_up", .24, .2489, .30, .3556),
 		b("say_down", "minus", "chat_scroll_down", .32, .2489, .38, .3556),
