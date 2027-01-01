@@ -242,14 +242,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Rect;
-import android.os.Build;
 import android.util.SparseArray;
 import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /** diii4a-style full-screen layer. Buttons mirror the engine's own touch layout (touch.cfg). */
@@ -307,15 +304,32 @@ public class CsdTouchView extends View {
 		} catch (NumberFormatException e) {
 			return;
 		}
+		boolean canMove = false, canPause = false;
+		for (Btn b : list) {
+			canMove |= isStick(b);
+			canPause |= b.cmd.equals("escape");
+		}
+		if (!canMove) list.add(0, fallback("move", "_move", 0, .11f, .5f, 1));
+		if (!canPause) list.add(fallback("menu", "escape", .46f, .12f, .54f, .22f));
 		buttons = list;
 		selected = null;
 		invalidate();
 	}
 
+	private Btn fallback(String name, String cmd, float x1, float y1, float x2, float y2) {
+		Btn b = new Btn();
+		b.name = name;
+		b.cmd = cmd;
+		b.x1 = x1; b.y1 = y1; b.x2 = x2; b.y2 = y2;
+		place(b);
+		return b;
+	}
+
 	/** the old position and size, unless it was changed in this editor */
 	private void place(Btn b) {
-		b.cx = prefs.getFloat(b.name + ".x", (b.x1 + b.x2) / 2);
-		b.cy = prefs.getFloat(b.name + ".y", (b.y1 + b.y2) / 2);
+		boolean menu = b.cmd.equals("escape"); // always starts in the top left corner
+		b.cx = prefs.getFloat(b.name + ".x", menu ? .01f + (b.x2 - b.x1) / 2 : (b.x1 + b.x2) / 2);
+		b.cy = prefs.getFloat(b.name + ".y", menu ? .02f + (b.y2 - b.y1) / 2 : (b.y1 + b.y2) / 2);
 		float k = prefs.getFloat(b.name + ".s", 1);
 		b.w = (b.x2 - b.x1) * k;
 		b.h = (b.y2 - b.y1) * k;
@@ -503,6 +517,22 @@ public class CsdTouchView extends View {
 		c.drawText(label, x, y + paint.getTextSize() * .35f, paint);
 	}
 
+	/** a ring where the move stick is, with a knob that follows the finger */
+	private void drawStick(Canvas c) {
+		boolean zone = false;
+		for (Btn b : buttons) zone |= isZone(b);
+		if (!zone) return;
+		float w = getWidth(), h = getHeight(), x = w * .14f, y = h * .72f;
+		for (int i = 0; i < fingers.size(); i++) {
+			Finger f = fingers.valueAt(i);
+			if (f.stick && isZone(f.btn)) { x = f.ox; y = f.oy; }
+		}
+		float sx, sy, r = h * .14f;
+		synchronized (this) { sx = side; sy = forward; }
+		oval(c, x, y, r, r, "", false, alpha);
+		oval(c, x + sx * r, y - sy * r, r * .4f, r * .4f, "MOVE", false, alpha);
+	}
+
 	@Override
 	protected void onDraw(Canvas c) {
 		float w = getWidth(), h = getHeight();
@@ -512,6 +542,7 @@ public class CsdTouchView extends View {
 			oval(c, b.cx * w, b.cy * h, b.w * w / 2, b.h * h / 2, label, editing && b == selected,
 					editing ? Math.max(alpha, 90) : alpha);
 		}
+		drawStick(c);
 		oval(c, editX(), editY(), h * .05f, h * .05f, editing ? "DONE" : "EDIT", editing, Math.max(alpha, 40));
 		if (editing) {
 			String[] tools = { "SMALLER", "BIGGER", "FADE -", "FADE +", "RESET" };
@@ -520,14 +551,6 @@ public class CsdTouchView extends View {
 			paint.setAlpha(255);
 			c.drawText("OPACITY " + Math.round(alpha * 100 / 255f) + "%", w * .5f, h * .37f, paint);
 		}
-	}
-
-	@Override
-	protected void onLayout(boolean changed, int l, int t, int r, int b) {
-		super.onLayout(changed, l, t, r, b);
-		// keep the Android back gesture off the side buttons
-		if (Build.VERSION.SDK_INT >= 29)
-			setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t)));
 	}
 }
 JAVA
@@ -645,6 +668,20 @@ void Touch_CsdInput( const char *events )
 
 		Q_strncpy( name, events + 2, Q_min( sizeof( name ), (size_t)( end - events - 1 )));
 		events = end + 1;
+
+		if( down && !Q_strcmp( name, "menu" ))
+		{
+			qboolean own = false;
+
+			for( touch_button_t *b = touch.list_user.first; b; b = b->next )
+				own |= !Q_strcmp( b->name, name ) && Touch_IsVisible( b );
+
+			if( !own )
+			{
+				Cbuf_AddText( "escape\\n" );
+				continue;
+			}
+		}
 
 		for( touch_button_t *b = touch.list_user.first; b; b = b->next )
 		{
