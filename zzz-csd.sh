@@ -414,16 +414,21 @@ public class CsdTouchView extends View {
 	}
 
 	private void tool(float x) {
-		if (x >= .2f && x < .35f) resize(.9f);
-		else if (x >= .35f && x < .5f) resize(1.1f);
-		else if (x >= .5f && x < .65f) {
-			alpha = alpha >= 230 ? 50 : alpha + 30;
-			prefs.edit().putInt("alpha", alpha).apply();
-		} else if (x >= .65f && x < .8f) { // back to the old layout
+		int i = (int) Math.floor((x - .125f) / .15f);
+		if (i == 0) resize(.9f);
+		else if (i == 1) resize(1.1f);
+		else if (i == 2) fade(-26);
+		else if (i == 3) fade(26);
+		else if (i == 4) { // back to the old layout
 			prefs.edit().clear().apply();
 			alpha = 110;
 			for (Btn b : buttons) place(b);
 		}
+	}
+
+	private void fade(int by) {
+		alpha = Math.max(0, Math.min(255, alpha + by));
+		prefs.edit().putInt("alpha", alpha).apply();
 	}
 
 	private void resize(float by) {
@@ -481,17 +486,18 @@ public class CsdTouchView extends View {
 		return true;
 	}
 
-	private void oval(Canvas c, float x, float y, float rx, float ry, String label, boolean on) {
+	private void oval(Canvas c, float x, float y, float rx, float ry, String label, boolean on, int a) {
 		paint.setStyle(Paint.Style.FILL);
 		paint.setColor(on ? 0xffffb000 : 0xff000000);
-		paint.setAlpha(alpha / 2);
+		paint.setAlpha(a * a / 255);
 		c.drawOval(x - rx, y - ry, x + rx, y + ry, paint);
 		paint.setStyle(Paint.Style.STROKE);
 		paint.setStrokeWidth(Math.max(2, getHeight() * .004f));
 		paint.setColor(0xffffffff);
-		paint.setAlpha(alpha);
+		paint.setAlpha(a);
 		c.drawOval(x - rx, y - ry, x + rx, y + ry, paint);
 		paint.setStyle(Paint.Style.FILL);
+		paint.setAlpha(a);
 		paint.setTextAlign(Paint.Align.CENTER);
 		paint.setTextSize(Math.min(ry * .5f, getHeight() * .03f));
 		c.drawText(label, x, y + paint.getTextSize() * .35f, paint);
@@ -503,13 +509,16 @@ public class CsdTouchView extends View {
 		for (Btn b : buttons) {
 			if (isZone(b) || b.cmd.equals("_look")) continue;
 			String label = b.name.matches("w[0-9]") ? b.name.substring(1) : b.name.replace('_', ' ').toUpperCase();
-			oval(c, b.cx * w, b.cy * h, b.w * w / 2, b.h * h / 2, label, editing && b == selected);
+			oval(c, b.cx * w, b.cy * h, b.w * w / 2, b.h * h / 2, label, editing && b == selected,
+					editing ? Math.max(alpha, 90) : alpha);
 		}
-		oval(c, editX(), editY(), h * .05f, h * .05f, editing ? "DONE" : "EDIT", editing);
+		oval(c, editX(), editY(), h * .05f, h * .05f, editing ? "DONE" : "EDIT", editing, Math.max(alpha, 40));
 		if (editing) {
-			String[] tools = { "SMALLER", "BIGGER", "OPACITY", "RESET" };
+			String[] tools = { "SMALLER", "BIGGER", "FADE -", "FADE +", "RESET" };
 			for (int i = 0; i < tools.length; i++)
-				oval(c, w * (.275f + .15f * i), h * .25f, h * .07f, h * .07f, tools[i], false);
+				oval(c, w * (.2f + .15f * i), h * .25f, h * .07f, h * .07f, tools[i], false, 200);
+			paint.setAlpha(255);
+			c.drawText("OPACITY " + Math.round(alpha * 100 / 255f) + "%", w * .5f, h * .37f, paint);
 		}
 	}
 
