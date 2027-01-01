@@ -423,7 +423,7 @@ void Touch_CsdFrame( void )
 			x2 = ox + sx * ( touch.view_x + b->x2 * SCRN_WIDTH( 1 )) / Q_max( refState.width, 1 );
 			y1 = oy + sy * ( touch.view_y + b->y1 * SCRN_HEIGHT( 1 )) / Q_max( refState.height, 1 );
 			y2 = oy + sy * ( touch.view_y + b->y2 * SCRN_HEIGHT( 1 )) / Q_max( refState.height, 1 );
-			len += Q_snprintf( state + len, sizeof( state ) - len, "%s\t%f\t%f\t%f\t%f\t%d\n",
+			len += Q_snprintf( state + len, sizeof( state ) - len, "%s\\t%f\\t%f\\t%f\\t%f\\t%d\\n",
 				name, x1, y1, x2, y2, FBitSet( b->flags, TOUCH_FL_HIDE ) ? 1 : 0 );
 		}
 
