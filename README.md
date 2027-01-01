@@ -139,6 +139,7 @@ Both devices must be on the same network. Mobile data and guest Wi-Fi networks t
 | `cl_weaponsway 0` | Turn weapon sway off |
 | `csd_lanhint 0` | Do not show the join address when hosting |
 | `csd_lancopy 1` | Copy the join address to the clipboard when hosting |
+| `gm_casual`, `gm_competitive`, `gm_deathmatch`, `gm_ffa` | Apply a game mode preset and restart the round (host only) |
 | `chat_scroll_up` | Read older chat messages |
 | `exec chatscroll.cfg` | Add the chat history buttons to your touch layout |
 | `cl_killfade 1` | Flash the screen when you kill someone |
