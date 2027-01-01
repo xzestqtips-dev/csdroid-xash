@@ -96,8 +96,8 @@ public class CsdTouchView extends View {
 		b("say_down", "minus", "chat_scroll_down", .32, .2489, .38, .3556),
 	};
 
-	// the D-pad: fixed place, moves like W A S D. bounds() makes it a square from its centre
-	private final Btn move = new Btn("dpad", "touch/gfx/dpad", "_move", .09f, .57f, .21f, .81f, true);
+	// the movement stick: joystick art, fixed place, moves like W A S D. bounds() makes it a square from its centre
+	private final Btn move = new Btn("dpad", "touch/gfx/joy", "_move", .09f, .57f, .21f, .81f, true);
 
 	private static final class Finger {
 		Btn btn;
@@ -135,7 +135,7 @@ public class CsdTouchView extends View {
 		try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(c.getAssets().open("valve/extras.pk3"))) {
 			for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
 				String n = e.getName();
-				if (!n.startsWith("touch") || !n.endsWith(".png")) continue;
+				if ((!n.startsWith("touch") && !n.equals("gfx/touch/stick_thumb.png")) || !n.endsWith(".png")) continue;
 				Bitmap bm = BitmapFactory.decodeStream(z);
 				if (bm != null) textures.put(n.substring(0, n.length() - 4), bm);
 			}
@@ -418,10 +418,10 @@ public class CsdTouchView extends View {
 		}
 	}
 
-	/** the cross, with the held directions lit */
+	/** the joystick, with its thumb under the finger */
 	private void drawPad(Canvas c) {
 		RectF r = bounds(move);
-		float x = r.centerX(), y = r.centerY(), rx = r.width() / 2, ry = r.height() / 2;
+		float x = r.centerX(), y = r.centerY(), rx = r.width() / 2;
 		int a = Math.min(255, 150 * alpha / 110);
 		Bitmap bm = textures.get(move.tex);
 		paint.setStyle(Paint.Style.FILL);
@@ -429,12 +429,18 @@ public class CsdTouchView extends View {
 		paint.setAlpha(a);
 		if (bm != null) c.drawBitmap(bm, null, r, paint);
 		else oval(c, x, y, rx, "WASD", editing && selected == move);
-		float sx, sy;
-		synchronized (this) { sx = side; sy = forward; }
-		paint.setColor(0xffffb000);
-		paint.setAlpha(a);
-		if (sx != 0) c.drawCircle(x + sx * rx * .62f, y, rx * .18f, paint);
-		if (sy != 0) c.drawCircle(x, y - sy * ry * .62f, ry * .18f, paint);
+		float dx = 0, dy = 0;
+		for (int i = 0; i < fingers.size(); i++) {
+			Finger f = fingers.valueAt(i);
+			if (f.stick) { dx = f.x - f.ox; dy = f.y - f.oy; }
+		}
+		float len = (float) Math.hypot(dx, dy);
+		if (len > rx) { dx *= rx / len; dy *= rx / len; }
+		Bitmap thumb = textures.get("gfx/touch/stick_thumb");
+		float t = rx * .45f;
+		rect.set(x + dx - t, y + dy - t, x + dx + t, y + dy + t);
+		if (thumb != null) c.drawBitmap(thumb, null, rect, paint);
+		else c.drawCircle(x + dx, y + dy, t, paint);
 	}
 
 	private void move(int id, Finger f, float x, float y, float pressure) {
